@@ -1,27 +1,27 @@
 // The village world: terrain, lanes, placed pieces, townsfolk, sleighs, smoke and saving.
 import { Color4, Matrix, Mesh, MeshBuilder, ParticleSystem, Quaternion, StandardMaterial, Color3, Vector3, VertexBuffer, VertexData, Curve3 } from './bjs.js';
 import { K, PI, V, rng, vnoise, ss, colorize, bake, glowTex, jit } from './kit.js';
-import { buildPiece, templates, person, sleigh } from './models.js';
+import { buildPiece, templates, person, sleigh, buildDecor, DECOR } from './models.js';
 
 export const LIM = 28;
 export const DEF = {
-  stone: { label: 'Stone cottage', sw: '#9b9a94', r: 1.6, foot: [1.7, 1.3], plinth: 1, pop: 2 },
-  wine: { label: 'Wine merchant', sw: '#566f4c', r: 1.2, foot: [1.5, 1.3], plinth: 1, pop: 2 },
-  tea: { label: 'Tea shoppe', sw: '#d8c3a0', r: 1.25, foot: [1.4, 1.2], plinth: 1, pop: 2 },
-  cottage: { label: 'Cottage', sw: '#b5473a', r: 1.05, foot: [1.35, 1.15], plinth: 1, pop: 2 },
-  townhouses: { label: 'Townhouses', sw: '#7a4a3a', r: 1.75, foot: [3, 1.15], plinth: 1, pop: 3 },
-  inn: { label: 'Inn', sw: '#5e4637', r: 1.6, foot: [2.5, 1.3], plinth: 1, pop: 3 },
-  shop: { label: 'Shop', sw: '#8e3b2b', r: 1.2, foot: [1.75, 1.35], plinth: 1, pop: 1 },
-  chapel: { label: 'Chapel', sw: '#b9a98c', r: 1.45, foot: [1.3, 2.3], plinth: 1, pop: 2 },
-  townhall: { label: 'Town hall', sw: '#e8e2d6', r: 1.75, foot: [2.5, 2.4], plinth: 1, pop: 2 },
-  gazebo: { label: 'Bandstand', sw: '#3f5a4c', r: 1.45 },
-  bigtree: { label: 'Town tree', sw: '#2a7a4b', r: 1.4 },
-  cocoa: { label: 'Cocoa stand', sw: '#6b1f26', r: 0.85, street: 1 },
-  chestnut: { label: 'Chestnut cart', sw: '#2c4a36', r: 0.75, street: 1 },
+  stone: { label: 'Stone cottage', sw: '#9b9a94', r: 1.6, foot: [1.7, 1.3], plinth: 1, pop: 2, door: 0.15, deco: 'house' },
+  wine: { label: 'Wine merchant', sw: '#566f4c', r: 1.2, foot: [1.5, 1.3], plinth: 1, pop: 2, door: 0.32, deco: 'shop' },
+  tea: { label: 'Tea shoppe', sw: '#d8c3a0', r: 1.25, foot: [1.4, 1.2], plinth: 1, pop: 2, door: 0.34, deco: 'shop' },
+  cottage: { label: 'Cottage', sw: '#b5473a', r: 1.05, foot: [1.35, 1.15], plinth: 1, pop: 2, door: 0, deco: 'house' },
+  townhouses: { label: 'Townhouses', sw: '#7a4a3a', r: 1.75, foot: [3, 1.15], plinth: 1, pop: 3, door: -0.22, deco: 'house' },
+  inn: { label: 'Inn', sw: '#5e4637', r: 1.6, foot: [2.5, 1.3], plinth: 1, pop: 3, door: 0, deco: 'inn' },
+  shop: { label: 'Shop', sw: '#8e3b2b', r: 1.2, foot: [1.75, 1.35], plinth: 1, pop: 1, door: 0.55, deco: 'shop' },
+  chapel: { label: 'Chapel', sw: '#b9a98c', r: 1.45, foot: [1.3, 2.3], plinth: 1, pop: 2, door: 0, deco: 'civic' },
+  townhall: { label: 'Town hall', sw: '#e8e2d6', r: 1.75, foot: [2.5, 2.4], plinth: 1, pop: 2, door: 0, deco: 'civic' },
+  gazebo: { label: 'Bandstand', sw: '#3f5a4c', r: 1.45, door: 0, dz: 1.55, deco: 'square' },
+  bigtree: { label: 'Town tree', sw: '#2a7a4b', r: 1.4, deco: 'tree' },
+  cocoa: { label: 'Cocoa stand', sw: '#6b1f26', r: 0.85, street: 1, deco: 'vendor' },
+  chestnut: { label: 'Chestnut cart', sw: '#2c4a36', r: 0.75, street: 1, deco: 'vendor' },
   treelot: { label: 'Tree lot', sw: '#1f553b', r: 1.75 },
   carolers: { label: 'Carolers', sw: '#c8323c', r: 0.9, street: 1 },
-  rink: { label: 'Ice rink', sw: '#bfe3f2', r: 2.3, foot: [3.6, 3], plinth: 'snow', flat: 1 },
-  park: { label: 'Park', sw: '#e8eef7', r: 1.3 },
+  rink: { label: 'Ice rink', sw: '#bfe3f2', r: 2.3, foot: [3.6, 3], plinth: 'snow', flat: 1, deco: 'rink' },
+  park: { label: 'Park', sw: '#e8eef7', r: 1.3, deco: 'park' },
   road: { label: 'Road', sw: '#7b736b', tool: 1, line: 1 }, path: { label: 'Footpath', sw: '#d8d0c2', tool: 1, line: 1 },
   fence: { label: 'Fence', sw: '#8b6b4a', tool: 1, line: 1 }, wall: { label: 'Stone wall', sw: '#9b9a94', tool: 1, line: 1 },
   lamp: { label: 'Lamp post', sw: '#ffd58a', r: 0.3, street: 1 },
@@ -35,8 +35,9 @@ export const DEF = {
 };
 export const GROUPS = [['Homes & shops', ['stone', 'wine', 'tea', 'cottage', 'townhouses', 'inn', 'shop', 'chapel', 'townhall']], ['Town square', ['bigtree', 'gazebo', 'cocoa', 'chestnut', 'treelot', 'carolers', 'rink', 'park']],
   ['Streets', ['road', 'path', 'fence', 'wall', 'lamp', 'lights']], ['Nature', ['pine', 'bare', 'birch', 'grove', 'raise', 'lower']], ['', ['erase']]];
-export const LANE = (k) => k === 'road' || k === 'path';
-export const halfW = (k) => ({ road: 1.15, path: 0.55, fence: 0.12, wall: 0.2 })[k];
+export const LANE = (k) => k === 'road' || k === 'path' || k === 'walk';
+export const halfW = (k) => ({ road: 1.15, path: 0.55, walk: 0.32, fence: 0.12, wall: 0.2 })[k];
+const userLane = (k, rd) => (k === 'road' || k === 'path') && !rd.auto;
 
 export const W = { items: [], roads: [], strokes: [], nodes: [], adj: [], folk: [], sleighs: [], undo: [], uid: 0, rid: 0, shadowDirty: true, now: 0 };
 const caster = (m) => { if (K.shadow) K.shadow.addShadowCaster(m, false); m.receiveShadows = true; };
@@ -72,7 +73,7 @@ function updateTerrain() {
   forest.forEach((f, k) => f.thinInstanceSetBuffer('matrix', new Float32Array(bufs[k]), 16));
   W.shadowDirty = true;
 }
-export function terrainChanged() { computeHeights(); updateTerrain(); W.items.forEach((it) => { it.root.position.y = seatY(it.type, it.x, it.z, it.rot); moveSmoke(it); }); rebuildLines(); }
+export function terrainChanged() { computeHeights(); updateTerrain(); W.items.forEach((it) => { it.root.position.y = seatY(it.type, it.x, it.z, it.rot); moveSmoke(it); }); rebuildLines(); W.items.forEach(decorate); }
 
 // ---------- lanes, fences, walls ----------
 function samples(pts, step) {
@@ -98,12 +99,12 @@ function strip(ps, cols, fn, mat) {
   const m = new Mesh('strip', K.scene); vd.applyToMesh(m); m.material = mat; m.isPickable = false; return m;
 }
 export function ribbon(kind, pts, mat) {
-  const w = halfW(kind), m = strip(samples(pts, 0.4), [-w, -w / 2, 0, w / 2, w], (x, z) => hAt(x, z) + (kind === 'road' ? 0.08 : 0.07), mat || (kind === 'road' ? K.mats.ROAD : K.mats.PATH));
+  const w = halfW(kind), m = strip(samples(pts, 0.4), [-w, -w / 2, 0, w / 2, w], (x, z) => hAt(x, z) + (kind === 'road' ? 0.08 : kind === 'path' ? 0.07 : 0.065), mat || (kind === 'road' ? K.mats.ROAD : kind === 'path' ? K.mats.PATH : K.mats.WALK));
   const uv = m.getVerticesData(VertexBuffer.UVKind); for (let i = 1; i < uv.length; i += 2) uv[i] /= w * 2; m.setVerticesData(VertexBuffer.UVKind, uv);
-  m.alphaIndex = kind === 'road' ? 2 : 1; m.receiveShadows = true; return m;
+  m.alphaIndex = kind === 'road' ? 2 : kind === 'path' ? 1 : 0; m.receiveShadows = true; return m;
 }
 function laneMesh(rd) {
-  const meshes = [ribbon(rd.kind, rd.pts)], w = halfW(rd.kind), ps = samples(rd.pts, 0.4), k = rd.kind === 'road' ? 1 : 0.7;
+  const meshes = [ribbon(rd.kind, rd.pts)], w = halfW(rd.kind), ps = samples(rd.pts, 0.4), k = rd.kind === 'road' ? 1 : rd.kind === 'path' ? 0.7 : 0.4;
   const blocked = (x, z) => W.roads.some((o) => o !== rd && LANE(o.kind) && o.s.some((p) => { const lim = halfW(o.kind) + 0.7; return Math.abs(p.x - x) < lim && Math.abs(p.z - z) < lim && Math.hypot(p.x - x, p.z - z) < lim; }));
   [-1, 1].forEach((sd) => {
     const H = [0, 0.17, 0.13, 0].map((v) => v * k), cols = [0, 0.18, 0.4, 0.62].map((o) => sd * (w - 0.05 + o)), cache = new Map();
@@ -136,13 +137,69 @@ const lineMeshes = (rd) => (LANE(rd.kind) ? laneMesh(rd) : rd.kind === 'fence' ?
 export function addRoad(kind, pts) { const rd = { id: ++W.rid, kind, pts, meshes: [] }; rd.s = samples(pts, 0.4); W.roads.push(rd); return rd; }
 export function dropRoad(rd) { rd.meshes.forEach((m) => m.dispose()); W.roads = W.roads.filter((r) => r !== rd); }
 export function rebuildLines() { W.roads.forEach((rd) => { rd.meshes.forEach((m) => m.dispose()); rd.meshes = lineMeshes(rd); }); W.shadowDirty = true; }
-export function nearestRoad(x, z, ok) { let best = null; for (const rd of W.roads) { if (ok && !ok(rd.kind)) continue; for (const p of rd.s) { const d = Math.hypot(p.x - x, p.z - z); if (!best || d < best.d) best = { d, p, rd }; } } return best; }
-export function linesChanged() { rebuildLines(); buildGraph(); syncSleighs(); }
+export function nearestRoad(x, z, ok) { let best = null; for (const rd of W.roads) { if (ok && !ok(rd.kind, rd)) continue; for (const p of rd.s) { const d = Math.hypot(p.x - x, p.z - z); if (!best || d < best.d) best = { d, p, rd }; } } return best; }
+export function linesChanged() { if (!W.loading) { W.items.forEach(makeWalk); } rebuildLines(); buildGraph(); syncSleighs(); if (!W.loading) W.items.forEach(decorate); }
+
+// ---------- walkways & lived-in details ----------
+const toWorld = (it, lx, lz) => { const c = Math.cos(it.rot), s = Math.sin(it.rot); return [it.x + lx * c + lz * s, it.z - lx * s + lz * c]; };
+const toLocal = (it, x, z) => { const dx = x - it.x, dz = z - it.z, c = Math.cos(it.rot), s = Math.sin(it.rot); return [dx * c - dz * s, dx * s + dz * c]; };
+const footOf = (d) => d.foot || [d.r * 1.3, d.r * 1.3];
+function dropWalk(it) { if (it.walk) { dropRoad(it.walk); it.walk = null; } }
+export function makeWalk(it) {
+  dropWalk(it); const d = DEF[it.type]; if (d.door == null) return;
+  const [, fd] = footOf(d), dz = d.dz || fd / 2 + 0.08, [sx, sz] = toWorld(it, d.door, dz), [fx, fz] = toWorld(it, d.door, dz + 0.9);
+  const n = nearestRoad(fx, fz, userLane); if (!n || n.d > 10 || n.d < 0.4) return;
+  if (toLocal(it, n.p.x, n.p.z)[1] < dz - 0.1) return;
+  const r = rng(it.sd + 3), mx = (fx + n.p.x) / 2 + (r() - 0.5) * 0.8, mz = (fz + n.p.z) / 2 + (r() - 0.5) * 0.8;
+  const pts = Math.hypot(n.p.x - fx, n.p.z - fz) > 2 ? [[sx, sz], [fx, fz], [mx, mz], [n.p.x, n.p.z]] : [[sx, sz], [fx, fz], [n.p.x, n.p.z]];
+  for (const p of samples(pts, 0.5)) { const [lx, lz] = toLocal(it, p.x, p.z); if (Math.abs(lx) < footOf(d)[0] / 2 && lz < dz - 0.15) return; for (const o of W.items) if (o !== it && Math.hypot(o.x - p.x, o.z - p.z) < DEF[o.type].r * 0.8) return; }
+  const rd = addRoad('walk', pts); rd.auto = it.id; it.walk = rd;
+}
+const RECIPES = {
+  house: [['bush', 0.95, 1, 3, 'front side'], ['smallPine', 0.7, 1, 2, 'side back'], ['mailbox', 0.5, 1, 1, 'front'], ['woodpile', 0.6, 1, 1, 'side back'], ['sled', 0.35, 1, 1, 'front side'], ['snowman', 0.25, 1, 1, 'front side'], ['birdhouse', 0.3, 1, 1, 'side back'], ['lanternPost', 0.45, 1, 1, 'door'], ['presents', 0.2, 1, 1, 'door'], ['rocks', 0.4, 1, 2, 'side back']],
+  shop: [['planter', 0.8, 1, 2, 'door'], ['barrel', 0.5, 1, 2, 'side front'], ['crates', 0.6, 1, 2, 'side front'], ['sign', 0.7, 1, 1, 'front'], ['bench', 0.45, 1, 1, 'front side'], ['presents', 0.35, 1, 1, 'front'], ['lanternPost', 0.4, 1, 1, 'front'], ['bush', 0.5, 1, 2, 'side'], ['sack', 0.3, 1, 2, 'side'], ['milkcans', 0.2, 1, 1, 'side back']],
+  inn: [['planter', 0.85, 2, 2, 'door'], ['barrel', 0.7, 1, 3, 'side'], ['bench', 0.6, 1, 1, 'front'], ['sign', 0.6, 1, 1, 'front'], ['woodpile', 0.6, 1, 1, 'side back'], ['lanternPost', 0.6, 1, 2, 'front'], ['bush', 0.6, 1, 2, 'side']],
+  civic: [['planter', 0.8, 2, 2, 'door'], ['bench', 0.7, 1, 2, 'front side'], ['lanternPost', 0.8, 2, 2, 'front'], ['bush', 0.85, 2, 4, 'front side'], ['notice', 0.5, 1, 1, 'front'], ['smallPine', 0.5, 1, 2, 'side back']],
+  vendor: [['crates', 0.7, 1, 2, 'side back'], ['sack', 0.4, 1, 2, 'side'], ['barrel', 0.4, 1, 1, 'side'], ['customer', 0.7, 1, 2, 'front'], ['stool', 0.35, 1, 1, 'front']],
+  square: [['bench', 0.9, 2, 3, 'front side'], ['bush', 0.8, 2, 4, 'side back'], ['lanternPost', 0.6, 1, 2, 'front side']],
+  tree: [['presents', 0.8, 1, 2, 'front side'], ['bench', 0.5, 1, 2, 'side']],
+  rink: [['bench', 0.6, 1, 2, 'side'], ['lanternPost', 0.4, 1, 1, 'front']],
+  park: [['bush', 0.7, 1, 3, 'side back'], ['birdhouse', 0.3, 1, 1, 'side']],
+};
+function spot(zone, w, fd, door, r, i) {
+  if (zone === 'door') return [door + (i % 2 ? 0.45 : -0.45) + (r() - 0.5) * 0.06, fd / 2 + 0.22];
+  if (zone === 'front') { let x; do x = (r() - 0.5) * (w + 0.6); while (Math.abs(x - door) < 0.55); return [x, fd / 2 + 0.3 + r() * 0.6]; }
+  if (zone === 'side') return [(r() < 0.5 ? -1 : 1) * (w / 2 + 0.35 + r() * 0.45), (r() - 0.5) * fd];
+  return [(r() - 0.5) * w, -(fd / 2 + 0.35 + r() * 0.4)];
+}
+export function decorate(it) {
+  if (it.decor) { it.decor.dispose(); it.decor = null; }
+  const d = DEF[it.type], rec = RECIPES[d.deco]; if (!rec) return;
+  const r = rng(it.sd * 7 + 11), [w, fd] = footOf(d), door = d.door || 0, placed = [], root = new (it.root.constructor)('decor', K.scene);
+  root.parent = it.root; root.metadata = {};
+  const rootY = it.root.position.y;
+  for (const [kind, prob, lo, hi, zones] of rec) {
+    if (r() > prob) continue; const n = lo + ((r() * (hi - lo + 1)) | 0), zl = zones.split(' '), rad = DECOR[kind].rad;
+    for (let i = 0; i < n; i++) for (let tries = 0; tries < 6; tries++) {
+      const [lx, lz] = spot(zl[(r() * zl.length) | 0], w, fd, door, r, i), [x, z] = toWorld(it, lx, lz);
+      if (Math.abs(x) > LIM || Math.abs(z) > LIM) continue;
+      if (placed.some((q) => Math.hypot(q[0] - x, q[1] - z) < q[2] + rad)) continue;
+      if (W.items.some((o) => o !== it && Math.hypot(o.x - x, o.z - z) < DEF[o.type].r * 0.85 + rad)) continue;
+      if (W.roads.some((rd) => rd.s.some((p) => Math.abs(p.x - x) < 2 && Math.abs(p.z - z) < 2 && Math.hypot(p.x - x, p.z - z) < halfW(rd.kind) + rad + 0.05))) continue;
+      const g = buildDecor(kind, r); g.parent = root; g.position.set(lx, hAt(x, z) - rootY - 0.02, lz); g.rotation.y = kind === 'customer' ? 0 : (r() - 0.5) * 1.2 + (zl.includes('door') ? 0 : r() * PI * 2);
+      placed.push([x, z, rad]); break;
+    }
+  }
+  const meshes = bake(root);
+  meshes.forEach((m) => { if (m.material === K.mats.POOL) { K.glow && K.glow.addExcludedMesh(m); return; } caster(m); });
+  it.decor = root; W.shadowDirty = true;
+}
+const neighbours = (x, z, rad) => W.items.filter((o) => Math.hypot(o.x - x, o.z - z) < rad);
 
 // ---------- walk graph ----------
 export function buildGraph() {
   const nodes = [], adj = [], hm = new Map();
-  W.roads.filter((rd) => LANE(rd.kind)).forEach((rd) => { let prev = -1; samples(rd.pts, 1).forEach((p) => { const id = nodes.length; nodes.push({ x: p.x, z: p.z, r: rd.id, k: rd.kind, lane: rd.kind === 'road' ? 0.55 : 0.18 }); adj.push([]); if (prev >= 0) { adj[id].push(prev); adj[prev].push(id); } prev = id; const k = Math.round(p.x) + ',' + Math.round(p.z); if (!hm.has(k)) hm.set(k, []); hm.get(k).push(id); }); });
+  W.roads.filter((rd) => LANE(rd.kind)).forEach((rd) => { let prev = -1; samples(rd.pts, 1).forEach((p) => { const id = nodes.length; nodes.push({ x: p.x, z: p.z, r: rd.id, k: rd.kind, lane: rd.kind === 'road' ? 0.55 : rd.kind === 'path' ? 0.18 : 0.06 }); adj.push([]); if (prev >= 0) { adj[id].push(prev); adj[prev].push(id); } prev = id; const k = Math.round(p.x) + ',' + Math.round(p.z); if (!hm.has(k)) hm.set(k, []); hm.get(k).push(id); }); });
   nodes.forEach((n, i) => { const cx = Math.round(n.x), cz = Math.round(n.z); for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) { const l = hm.get(cx + dx + ',' + (cz + dz)); if (l) for (const j of l) if (j > i && nodes[j].r !== n.r && Math.hypot(nodes[j].x - n.x, nodes[j].z - n.z) < 0.95) { adj[i].push(j); adj[j].push(i); } } });
   W.nodes = nodes; W.adj = adj;
   const near = (f, road) => { let b = -1, bd = 1e9; nodes.forEach((n, i) => { if (road && n.k !== 'road') return; const d = (n.x - f.g.position.x) ** 2 + (n.z - f.g.position.z) ** 2; if (d < bd) { bd = d; b = i; } }); return b; };
@@ -151,7 +208,7 @@ export function buildGraph() {
 }
 
 // ---------- pieces ----------
-export function autoRot(t, x, z, sd) { const d = DEF[t]; if (d.nat) return rng(sd)() * PI * 2; const n = nearestRoad(x, z, LANE); let a = n && n.d < 7 ? Math.atan2(n.p.x - x, n.p.z - z) : 0; if (t === 'lights' && n) a += PI / 2; return a; }
+export function autoRot(t, x, z, sd) { const d = DEF[t]; if (d.nat) return rng(sd)() * PI * 2; const n = nearestRoad(x, z, (k, rd) => LANE(k) && !rd.auto); let a = n && n.d < 7 ? Math.atan2(n.p.x - x, n.p.z - z) : 0; if (t === 'lights' && n) a += PI / 2; return a; }
 export function seatY(t, x, z, rot) {
   const d = DEF[t]; if (!d.foot) return hAt(x, z) - 0.03;
   const [w, dd] = d.foot, c = Math.cos(rot), s = Math.sin(rot);
@@ -189,10 +246,11 @@ export function place(t, x, z, rot, sd, anim) {
   if (anim) root.scaling.setAll(0.01);
   if (root.metadata.smoke.length) { it.smoke = root.metadata.smoke.map(() => smokeAt(V())); moveSmoke(it); }
   W.items.push(it); W.shadowDirty = true;
+  if (!W.loading) { makeWalk(it); if (it.walk) { rebuildLines(); buildGraph(); syncSleighs(); } neighbours(x, z, d.r + 5).forEach(decorate); }
   W.folk.forEach((f) => { if (f.free && Math.hypot(f.g.position.x - x, f.g.position.z - z) < d.r) { const p = freePoint(); if (p) { f.g.position.copyFrom(p); f.tgt = null; } } });
   return it;
 }
-export function removeItem(it, anim) { W.items = W.items.filter((i) => i !== it); W.shadowDirty = true; (it.smoke || []).forEach((ps) => { ps.stop(); setTimeout(() => ps.dispose(), 5000); }); if (anim) { it.dying = W.now; W.dying.push(it); } else it.root.dispose(); }
+export function removeItem(it, anim) { W.items = W.items.filter((i) => i !== it); W.shadowDirty = true; if (it.walk) { dropWalk(it); if (!W.loading) { rebuildLines(); buildGraph(); } } if (!W.loading) neighbours(it.x, it.z, DEF[it.type].r + 5).forEach(decorate); (it.smoke || []).forEach((ps) => { ps.stop(); setTimeout(() => ps.dispose(), 5000); }); if (anim) { it.dying = W.now; W.dying.push(it); } else it.root.dispose(); }
 W.dying = [];
 export const itemData = (i) => [i.type, +i.x.toFixed(2), +i.z.toFixed(2), +i.rot.toFixed(3), i.sd];
 export function plantGrove(cx, cz, seed, anim) {
@@ -243,15 +301,17 @@ export function walk(f, dt, t) {
 
 // ---------- save & load ----------
 const KEY = 'xmasvillage-v1';
-export const serialize = () => ({ items: W.items.map(itemData), roads: W.roads.map((r) => [r.kind, r.pts.map((p) => [+p[0].toFixed(2), +p[1].toFixed(2)])]), strokes: W.strokes });
+export const serialize = () => ({ items: W.items.map(itemData), roads: W.roads.filter((r) => !r.auto).map((r) => [r.kind, r.pts.map((p) => [+p[0].toFixed(2), +p[1].toFixed(2)])]), strokes: W.strokes });
 export function save() { try { localStorage.setItem(KEY, JSON.stringify(serialize())); } catch (e) { /* storage unavailable */ } }
 export function loadSaved() { try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; } }
 export function load(data, anim) {
+  W.loading = true;
   W.items.slice().forEach((i) => removeItem(i, anim)); W.roads.slice().forEach(dropRoad);
   W.strokes = (data.strokes || []).map((s) => s.slice()); computeHeights(); updateTerrain();
-  (data.roads || []).forEach(([k, p]) => addRoad(k, p)); rebuildLines(); buildGraph(); syncSleighs();
+  (data.roads || []).forEach(([k, p]) => addRoad(k, p));
   (data.items || []).forEach((d) => place(...d, anim)); (data.groves || []).forEach(([x, z, s]) => plantGrove(x, z, s));
-  W.shadowDirty = true;
+  W.items.forEach(makeWalk); rebuildLines(); buildGraph(); syncSleighs();
+  W.loading = false; W.items.forEach(decorate); W.shadowDirty = true;
 }
 export const DEFAULT = {
   strokes: [[-20, -14, 1], [-20, -14, 1], [-23, -17, 1], [18, 14, 1], [18, 14, 1], [22, -17, 1], [24, -20, 1], [-9, 20, 1], [9, -22, 1], [9, -22, 1], [-25, 12, 1], [25, 10, 1]],

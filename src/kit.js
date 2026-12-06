@@ -82,6 +82,7 @@ function edge(x, w, h) {
 }
 draws.cobble = () => (x, w, h) => { const r = rng(21); x.fillStyle = '#c9d0da'; x.fillRect(0, 0, w, h); for (let row = 0; row < 12; row++) { let X = -r() * 20; while (X < w) { const sw = 20 + r() * 16; x.fillStyle = jit(r() < 0.5 ? '#7b736b' : '#6a6763', 0.35, r); rr(x, X + 2, row * 21.33 + 2, sw - 4, 17, 6); X += sw; } } speck(x, w, h, 700, 'rgba(255,255,255,.7)', r); x.fillStyle = 'rgba(60,50,45,.25)'; for (let i = 0; i < 2; i++) x.fillRect(w * (0.3 + i * 0.34), 0, 10, h); edge(x, w, h); };
 draws.path = () => (x, w, h) => { const r = rng(22); x.fillStyle = '#d8d0c2'; x.fillRect(0, 0, w, h); speck(x, w, h, 3000, 'rgba(120,100,80,.18)', r); for (let i = 0; i < 14; i++) { x.fillStyle = jit('#a89c8a', 0.3, r); rr(x, 50 + r() * 140, r() * h, 22 + r() * 20, 16 + r() * 12, 8); } speck(x, w, h, 900, 'rgba(255,255,255,.6)', r); edge(x, w, h); };
+draws.flag = () => (x, w, h) => { const r = rng(23); x.fillStyle = '#dfe5ee'; x.fillRect(0, 0, w, h); for (let row = 0; row < 6; row++) { let X = 30 + (row % 2) * 18; while (X < w - 40) { const sw = 40 + r() * 34; x.fillStyle = jit(r() < 0.5 ? '#8c857c' : '#77726c', 0.3, r); rr(x, X, row * 42.6 + 4, Math.min(sw, w - 30 - X) - 6, 36, 9); X += sw; } } speck(x, w, h, 600, 'rgba(255,255,255,.8)', r); edge(x, w, h); };
 export const signTex = (t, bg, fg, font) => tex(512, 128, (x, w, h) => { x.fillStyle = bg; x.fillRect(0, 0, w, h); x.strokeStyle = fg; x.lineWidth = 6; x.strokeRect(10, 10, w - 20, h - 20); x.fillStyle = fg; x.font = font || 'bold 64px Georgia,serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, w / 2, h / 2 + 4); }, { wrap: false });
 export const glowTex = () => K.mats._glowTex || (K.mats._glowTex = tex(64, 64, draws.glow(), { wrap: false, alpha: true }));
 
@@ -129,6 +130,7 @@ export function initKit(scene) {
   S.POOL = new StandardMaterial('pool', scene); S.POOL.disableLighting = true; S.POOL.emissiveColor = c3('#ffa24a').scale(0.5); S.POOL.opacityTexture = glowTex(); S.POOL.alphaMode = 1; S.POOL.zOffset = -4; S.POOL.backFaceCulling = false;
   S.ROAD = texMat('road', tex(256, 256, draws.cobble(), { alpha: true })); S.ROAD.diffuseTexture.wrapU = Texture.CLAMP_ADDRESSMODE; S.ROAD.useAlphaFromDiffuseTexture = true; S.ROAD.zOffset = -3; S.ROAD.backFaceCulling = false;
   S.PATH = texMat('path', tex(256, 256, draws.path(), { alpha: true })); S.PATH.diffuseTexture.wrapU = Texture.CLAMP_ADDRESSMODE; S.PATH.useAlphaFromDiffuseTexture = true; S.PATH.zOffset = -2; S.PATH.backFaceCulling = false;
+  S.WALK = texMat('walk', tex(256, 256, draws.flag(), { alpha: true })); S.WALK.diffuseTexture.wrapU = Texture.CLAMP_ADDRESSMODE; S.WALK.useAlphaFromDiffuseTexture = true; S.WALK.zOffset = -1; S.WALK.backFaceCulling = false;
   S.BANK = M('#f4f7fb').clone('bank'); S.BANK.backFaceCulling = false;
   S.GHOST = new StandardMaterial('ghost', scene); S.GHOST.disableLighting = true; S.GHOST.emissiveColor = Color3.White(); S.GHOST.alpha = 0.45;
   S.GHOSTLINE = S.GHOST.clone('ghostline'); S.GHOSTLINE.alpha = 0.35; S.GHOSTLINE.backFaceCulling = false;

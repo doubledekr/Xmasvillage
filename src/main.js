@@ -91,7 +91,7 @@ function setTool(t) {
   refresh(); hint();
 }
 const sameFamily = (k) => (LANE(tool) ? LANE(k) : !LANE(k));
-function snapPt(p) { const n = nearestRoad(p.x, p.z, sameFamily); return n && n.d < (LANE(tool) ? 1.8 : 0.9) ? { x: n.p.x, z: n.p.z, snap: 1 } : { x: p.x, z: p.z }; }
+function snapPt(p) { const n = nearestRoad(p.x, p.z, (k, rd) => !rd.auto && sameFamily(k)); return n && n.d < (LANE(tool) ? 1.8 : 0.9) ? { x: n.p.x, z: n.p.z, snap: 1 } : { x: p.x, z: p.z }; }
 function refresh() {
   draftMeshes.forEach((m) => m.dispose()); draftMeshes = [];
   if (!hover) { ring.setEnabled(false); if (ghost) ghost.setEnabled(false); return; }
@@ -114,7 +114,7 @@ function hint(msg) {
     : tool === 'grove' ? `${tap} to plant a mixed stand of trees` : tool === 'raise' ? `${tap} to lift a gentle hill` : tool === 'lower' ? `${tap} to soften the ground` : `${tap} a piece or a line to remove it`);
   h.style.opacity = 1; clearTimeout(hint.t); const keep = armed || draft; hint.t = setTimeout(() => (h.style.opacity = keep ? 1 : 0), keep ? 8000 : 4500);
 }
-function stat() { const b = W.items.filter((i) => DEF[i.type].pop).length; $('#stat').textContent = `${b} buildings · ${W.roads.filter((r) => LANE(r.kind)).length} lanes · ${W.folk.length} townsfolk`; }
+function stat() { const b = W.items.filter((i) => DEF[i.type].pop).length; $('#stat').textContent = `${b} buildings · ${W.roads.filter((r) => LANE(r.kind) && !r.auto).length} lanes · ${W.folk.length} townsfolk`; }
 function draftUI() { $('#done').hidden = $('#cancel').hidden = !draft; }
 function addDraftPoint(p) {
   const s = snapPt(p); if (!draft) draft = { kind: tool, pts: [] }; const last = draft.pts.at(-1);
@@ -131,7 +131,7 @@ function act(p) {
   if (tool === 'erase') {
     let best = null, bd = 1e9; W.items.forEach((it) => { const d = Math.hypot(it.x - x, it.z - z) / (DEF[it.type].r + 0.3); if (d < 1 && d < bd) { bd = d; best = it; } });
     if (best) { W.undo.push({ op: 'rm', items: [itemData(best)] }); removeItem(best, true); }
-    else { const n = nearestRoad(x, z); if (n && n.d < halfW(n.rd.kind) + 0.35) { W.undo.push({ op: 'unroad', k: n.rd.kind, pts: n.rd.pts }); dropRoad(n.rd); linesChanged(); } }
+    else { const n = nearestRoad(x, z, (k, rd) => !rd.auto); if (n && n.d < halfW(n.rd.kind) + 0.35) { W.undo.push({ op: 'unroad', k: n.rd.kind, pts: n.rd.pts }); dropRoad(n.rd); linesChanged(); } }
     save(); stat(); refresh(); return;
   }
   const rot = autoRot(tool, x, z, 7) + rotOff; if (!valid(tool, x, z)) return hint('Not enough room there');
@@ -208,3 +208,10 @@ $('#load').remove();
 engine.runRenderLoop(() => scene.render());
 addEventListener('resize', () => engine.resize());
 window.__village = { scene, W, camera };
+
+// ---------- installable web app ----------
+if ('serviceWorker' in navigator && import.meta.env.PROD) addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+let installEvt = null;
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; $('#install').hidden = false; });
+$('#install').onclick = async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice.catch(() => {}); installEvt = null; $('#install').hidden = true; };
+addEventListener('appinstalled', () => { $('#install').hidden = true; });

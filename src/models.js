@@ -325,3 +325,35 @@ export function buildPiece(type, r) {
   return root;
 }
 export const hasModel = (t) => !!B[t];
+
+// ---------- lived-in details placed around pieces ----------
+const signCache = {};
+const boardMat = (text) => {
+  if (signCache[text]) return signCache[text];
+  const m = new StandardMaterial('board', K.scene); m.diffuseTexture = signTex(text, '#2b2420', '#f4efe2', 'bold 60px Georgia,serif'); m.specularColor.set(0, 0, 0); m.backFaceCulling = false; m.emissiveColor.set(0.15, 0.13, 0.1);
+  return (signCache[text] = m);
+};
+const BOARDS = ['Open', 'Fresh Bread', 'Mulled Wine', 'Hot Pies', 'Toys & Gifts', 'Warm Welcome', 'Sale', 'Rooms'];
+export const DECOR = {
+  bush: { rad: 0.35, b: (p, r) => { const s = S(), n = 2 + ((r() * 2) | 0); for (let i = 0; i < n; i++) { const x = (r() - 0.5) * 0.35, z = (r() - 0.5) * 0.3, k = 0.16 + r() * 0.1; sph(p, k, M('#2f6b47'), x, k * 0.8, z, 7).scaling.y = 0.85; const c = sph(p, k * 0.9, s.SNOW, x, k * 1.3, z, 6); c.scaling.y = 0.5; } if (r() < 0.35) for (let i = 0; i < 6; i++) { const a = r() * PI * 2; sph(p, 0.025, s.BULB[i % 4], Math.cos(a) * 0.22, 0.12 + r() * 0.15, Math.sin(a) * 0.2, 4); } } },
+  smallPine: { rad: 0.35, b: (p, r) => { const T = templates(); tree(p, r() < 0.5 ? T.pine : T.spruce, 0, 0, 0.3 + r() * 0.2, r() * PI); } },
+  planter: { rad: 0.25, b: (p, r) => { const s = S(); cyl(p, 0.14, 0.11, 0.2, r() < 0.5 ? s.stone2 : M('#5a3a26'), 0, 0.1, 0); cyl(p, 0.13, 0.13, 0.02, s.SNOW, 0, 0.2, 0); const T = templates(); tree(p, T.spruce, 0, 0.18, 0.28 + r() * 0.08); for (let i = 0; i < 6; i++) { const a = i * 1.1, y = 0.3 + i * 0.06; sph(p, 0.022, s.BULB[i % 4], Math.cos(a) * (0.13 - i * 0.015), y, Math.sin(a) * (0.13 - i * 0.015), 4); } } },
+  mailbox: { rad: 0.2, b: (p, r) => { const s = S(); box(p, 0.05, 0.5, 0.05, s.WOOD, 0, 0.25, 0); box(p, 0.14, 0.12, 0.22, M(r() < 0.5 ? '#2c3e66' : '#9e2a2a'), 0, 0.55, 0); box(p, 0.15, 0.03, 0.23, s.SNOW, 0, 0.62, 0); box(p, 0.015, 0.1, 0.03, M('#c8323c'), 0.08, 0.6, 0.05); } },
+  woodpile: { rad: 0.4, b: (p, r) => { const s = S(); let k = 0; for (let row = 0; row < 3; row++) for (let i = 0; i < 4 - row; i++) { const l = cyl(p, 0.055, 0.055, 0.5, M(r() < 0.5 ? '#6b4a2e' : '#7a5636'), (i - (3 - row) / 2) * 0.115, 0.055 + row * 0.1, 0, 7); l.rotation.x = PI / 2; k++; } box(p, 0.45, 0.04, 0.5, s.SNOW, 0, 0.33, 0); } },
+  sled: { rad: 0.3, b: (p) => { const s = S(); for (let i = 0; i < 3; i++) box(p, 0.05, 0.02, 0.42, M('#9e2a2a'), -0.08 + i * 0.08, 0.1, 0); [-0.1, 0.1].forEach((x) => tube(p, [V(x, 0.02, -0.22), V(x, 0.02, 0.18), V(x, 0.08, 0.25), V(x, 0.11, 0.2)], 0.012, s.DARK, 4)); box(p, 0.24, 0.02, 0.3, s.SNOW, 0, 0.115, -0.02); } },
+  snowman: { rad: 0.3, b: (p) => { const n = node(p); n.scaling.setAll(0.75); snowman(n, 0, 0); } },
+  birdhouse: { rad: 0.2, b: (p, r) => { const s = S(); box(p, 0.04, 0.8, 0.04, s.WOOD, 0, 0.4, 0); box(p, 0.16, 0.16, 0.14, M(r() < 0.5 ? '#c7843b' : '#3f6e8c'), 0, 0.88, 0); const pv = node(p, 0, 0.99, 0); [-1, 1].forEach((sd) => { const q = box(pv, 0.12, 0.02, 0.18, s.SNOW, sd * 0.05, 0, 0); q.rotation.z = -sd * 0.6; }); } },
+  lanternPost: { rad: 0.2, b: (p) => { const s = S(); box(p, 0.05, 1.0, 0.05, s.DARK, 0, 0.5, 0); lantern(p, 0, 1.08, 0); cyl(p, 0, 0.08, 0.05, s.SNOW, 0, 1.2, 0, 4); pool(p, 0, 0, 1.8); } },
+  presents: { rad: 0.3, b: (p, r) => { const cols = ['#c8323c', '#2d6b4a', '#d9b25a', '#3f6e8c', '#f4f7fb']; const n = 2 + ((r() * 2) | 0); for (let i = 0; i < n; i++) { const w = 0.12 + r() * 0.1, x = (r() - 0.5) * 0.3, z = (r() - 0.5) * 0.25; box(p, w, w * 0.8, w, M(pick(cols, r)), x, w * 0.4, z).rotation.y = r(); box(p, w + 0.005, w * 0.82, 0.02, M('#f4efe2'), x, w * 0.4, z); } } },
+  barrel: { rad: 0.15, b: (p) => { const s = S(); cyl(p, 0.1, 0.1, 0.22, M('#7a4e2a'), 0, 0.11, 0); cyl(p, 0.105, 0.105, 0.03, s.DARK, 0, 0.16, 0); cyl(p, 0.1, 0.1, 0.02, s.SNOW, 0, 0.225, 0); } },
+  crates: { rad: 0.3, b: (p, r) => { const s = S(), wd = M('#8a6a44'); const n = 1 + ((r() * 3) | 0); for (let i = 0; i < n; i++) { const top = i === 2, x = top ? 0 : (i - 0.5) * 0.26, y = top ? 0.32 : 0.1; box(p, 0.24, 0.2, 0.22, wd, x, y, 0).rotation.y = (r() - 0.5) * 0.3; if (!top && r() < 0.6) for (let k = 0; k < 4; k++) sph(p, 0.035, M(r() < 0.5 ? '#b8322c' : '#d9a23a'), x + (r() - 0.5) * 0.14, 0.21, (r() - 0.5) * 0.12, 5); } box(p, 0.26, 0.03, 0.24, s.SNOW, n > 2 ? 0 : -0.13, n > 2 ? 0.43 : 0.215, 0); } },
+  sign: { rad: 0.25, b: (p, r) => { const s = S(), m = boardMat(pick(BOARDS, r)); [-1, 1].forEach((sd) => { const pv = node(p, 0, 0, sd * 0.06); pv.rotation.x = sd * 0.22; plane(pv, 0.32, 0.42, m, 0, 0.22, sd * 0.012, sd > 0 ? 0 : PI); box(pv, 0.34, 0.44, 0.015, M('#3a2a20'), 0, 0.22, 0); }); box(p, 0.3, 0.02, 0.1, s.SNOW, 0, 0.46, 0); } },
+  bench: { rad: 0.4, b: (p) => bench(p, 0, 0) },
+  notice: { rad: 0.3, b: (p, r) => { const s = S(); [-0.25, 0.25].forEach((x) => box(p, 0.05, 1.0, 0.05, s.WOOD, x, 0.5, 0)); box(p, 0.55, 0.4, 0.04, M('#6b4a2e'), 0, 0.72, 0); for (let i = 0; i < 4; i++) box(p, 0.1, 0.13, 0.01, M(pick(['#f4efe2', '#e8d8a8', '#d9e4f0'], r)), -0.18 + i * 0.12, 0.72 + (r() - 0.5) * 0.12, 0.025); box(p, 0.6, 0.04, 0.12, s.SNOW, 0, 0.94, 0); } },
+  rocks: { rad: 0.3, b: (p, r) => { const s = S(); for (let i = 0; i < 2 + ((r() * 2) | 0); i++) { const k = 0.1 + r() * 0.12, x = (r() - 0.5) * 0.3, z = (r() - 0.5) * 0.3; sph(p, k, M('#7d7a74'), x, k * 0.3, z, 6).scaling.y = 0.6; const c = sph(p, k * 0.85, s.SNOW, x, k * 0.55, z, 6); c.scaling.y = 0.35; } } },
+  sack: { rad: 0.15, b: (p) => { sph(p, 0.12, M('#a88b62'), 0, 0.11, 0, 7).scaling.set(1, 1.2, 0.9); cyl(p, 0.03, 0.05, 0.06, M('#8a6f4a'), 0, 0.25, 0, 6); } },
+  stool: { rad: 0.15, b: (p) => { const s = S(); cyl(p, 0.12, 0.12, 0.04, M('#7a5236'), 0, 0.3, 0); [0, 1, 2].forEach((i) => { const a = i * 2.1; box(p, 0.03, 0.3, 0.03, s.WOOD, Math.cos(a) * 0.08, 0.15, Math.sin(a) * 0.08); }); } },
+  customer: { rad: 0.2, b: (p, r) => { const v = person(r); v.parent = p; v.rotation.y = PI; } },
+  milkcans: { rad: 0.2, b: (p) => { [[-0.07, 0], [0.08, 0.04]].forEach(([x, z]) => { cyl(p, 0.07, 0.08, 0.26, M('#9aa3ad'), x, 0.13, z); cyl(p, 0.04, 0.05, 0.05, M('#9aa3ad'), x, 0.29, z); }); } },
+};
+export function buildDecor(kind, r) { const root = new TransformNode('decor', K.scene); DECOR[kind].b(root, r); return root; }

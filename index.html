@@ -5,6 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#0b1529">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Village">
+  <meta name="description" content="A meditative snowy village you build piece by piece.">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/png" href="./icons/favicon.png">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
   <title>Christmas Village</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
@@ -17,6 +24,7 @@
     <header class="top">
       <div><h1>Christmas Village</h1><p id="stat"></p></div>
       <div class="acts">
+        <button class="btn go" id="install" hidden>Install</button>
         <button class="btn" id="drift" aria-pressed="false">Drift</button>
         <button class="btn" id="undo">Undo</button>
         <button class="btn" id="clear">Clear</button>
