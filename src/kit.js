@@ -1,0 +1,199 @@
+// Shared toolkit: random numbers, noise, procedural textures, materials and mesh helpers.
+import {
+  Color3, DynamicTexture, Mesh, MeshBuilder, Quaternion, StandardMaterial, Texture,
+  TransformNode, Vector3, Vector4, VertexBuffer, VertexData,
+} from './bjs.js';
+
+export const PI = Math.PI;
+export const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);
+export const UP = V(0, 1, 0);
+
+// ---------- random & noise ----------
+export const rng = (seed) => { let s = Math.abs(seed | 0) % 2147483647 || 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; };
+const hsh = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); };
+const sm = (t) => t * t * (3 - 2 * t);
+export function vnoise(x, z) {
+  const xi = Math.floor(x), zi = Math.floor(z), u = sm(x - xi), v = sm(z - zi);
+  const a = hsh(xi, zi), b = hsh(xi + 1, zi), c = hsh(xi, zi + 1), d = hsh(xi + 1, zi + 1);
+  return (a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v) * 2 - 1;
+}
+export const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+// ---------- state shared across modules ----------
+export const K = { scene: null, mats: {}, glow: null };
+
+// ---------- textures ----------
+let texId = 0;
+export function tex(w, h, draw, { wrap = true, alpha = false, ang = 0 } = {}) {
+  const t = new DynamicTexture('t' + texId++, { width: w, height: h }, K.scene, true);
+  const x = t.getContext();
+  draw(x, w, h);
+  t.update(true);
+  t.hasAlpha = alpha;
+  t.wrapU = t.wrapV = wrap ? Texture.WRAP_ADDRESSMODE : Texture.CLAMP_ADDRESSMODE;
+  if (ang) t.wAng = ang;
+  t.anisotropicFilteringLevel = 4;
+  return t;
+}
+const jit = (hex, a, r) => { const c = Color3.FromHexString(hex), k = 1 + (r() - 0.5) * a; return `rgb(${Math.min(255, c.r * 255 * k) | 0},${Math.min(255, c.g * 255 * k) | 0},${Math.min(255, c.b * 255 * k) | 0})`; };
+export { jit };
+const rr = (x, X, Y, W, H, R) => { x.beginPath(); x.moveTo(X + R, Y); x.arcTo(X + W, Y, X + W, Y + H, R); x.arcTo(X + W, Y + H, X, Y + H, R); x.arcTo(X, Y + H, X, Y, R); x.arcTo(X, Y, X + W, Y, R); x.fill(); };
+const speck = (x, w, h, n, c, r) => { x.fillStyle = c; for (let i = 0; i < n; i++) x.fillRect(r() * w, r() * h, 1 + r() * 2, 1 + r() * 2); };
+const beam = (x, a, b, c, d) => { x.beginPath(); x.moveTo(a, b); x.lineTo(c, d); x.stroke(); };
+
+const draws = {
+  shingle: (base) => (x, w, h) => {
+    const r = rng(base.charCodeAt(2) * 91 + 7); x.fillStyle = '#1c1a18'; x.fillRect(0, 0, w, h);
+    for (let row = 0; row < 8; row++) { const off = row % 2 ? 16 : 0; for (let i = -1; i < 9; i++) { const X = i * 32 + off, Y = row * 32; x.fillStyle = jit(base, 0.4, r); x.beginPath(); x.moveTo(X + 1, Y); x.lineTo(X + 31, Y); x.lineTo(X + 31, Y + 25); x.quadraticCurveTo(X + 16, Y + 33, X + 1, Y + 25); x.closePath(); x.fill(); x.fillStyle = 'rgba(0,0,0,.28)'; x.fillRect(X + 1, Y + 23, 30, 5); } }
+  },
+  stone: (base, mortar) => (x, w, h) => {
+    const r = rng(base.charCodeAt(3) * 31 + 3); x.fillStyle = mortar; x.fillRect(0, 0, w, h);
+    for (let row = 0; row < 8; row++) { let X = -r() * 30; while (X < w) { const sw = 26 + r() * 40; x.fillStyle = jit(base, 0.5, r); rr(x, X + 2, row * 32 + 2, sw - 4, 28, 7); X += sw; } }
+    speck(x, w, h, 900, 'rgba(0,0,0,.12)', r);
+  },
+  brick: () => (x, w, h) => { const r = rng(11); x.fillStyle = '#c9b8a6'; x.fillRect(0, 0, w, h); for (let row = 0; row < 16; row++) for (let i = -1; i < 7; i++) { x.fillStyle = jit('#8e3b2b', 0.35, r); x.fillRect(i * 42 + (row % 2 ? 21 : 0) + 2, row * 16 + 2, 38, 12); } },
+  stucco: (base) => (x, w, h) => { const r = rng(base.charCodeAt(4) * 7); x.fillStyle = base; x.fillRect(0, 0, w, h); speck(x, w, h, 2500, 'rgba(90,60,30,.18)', r); speck(x, w, h, 900, 'rgba(255,255,255,.25)', r); },
+  timber: () => (x, w, h) => {
+    const r = rng(5); x.fillStyle = '#d9bf8f'; x.fillRect(0, 0, w, h); speck(x, w, h, 2500, 'rgba(110,70,30,.2)', r); x.strokeStyle = '#2b2420'; x.lineWidth = 14; x.strokeRect(7, 7, w - 14, h - 14);
+    [85, 171].forEach((v) => beam(x, v, 0, v, h)); beam(x, 0, 128, w, 128); beam(x, 12, 244, 85, 140); beam(x, 244, 244, 171, 140); beam(x, 85, 118, 12, 12); beam(x, 171, 118, 244, 12);
+  },
+  gable: () => (x, w, h) => {
+    const r = rng(6); x.fillStyle = '#d9bf8f'; x.fillRect(0, 0, w, h); speck(x, w, h, 2500, 'rgba(110,70,30,.2)', r); x.strokeStyle = '#2b2420'; x.lineWidth = 9;
+    for (let i = -8; i < 10; i++) { beam(x, i * 40, h, i * 40 + h, 0); beam(x, i * 40, h, i * 40 - h, 0); }
+    x.lineWidth = 16; beam(x, 0, h - 8, w, h - 8); beam(x, 128, 0, 128, h);
+    x.fillStyle = '#ffcf7a'; x.fillRect(104, 150, 48, 60); x.strokeStyle = '#4a2a1a'; x.lineWidth = 5; x.strokeRect(104, 150, 48, 60); beam(x, 128, 150, 128, 210);
+  },
+  pane: (lead) => (x, w, h) => {
+    const g = x.createRadialGradient(32, 32, 4, 32, 32, 44); g.addColorStop(0, '#ffe3a0'); g.addColorStop(1, '#ff9a3c'); x.fillStyle = g; x.fillRect(0, 0, w, h); x.strokeStyle = '#3a2416';
+    if (lead) { x.lineWidth = 2; for (let i = -4; i < 8; i++) { beam(x, i * 12, h, i * 12 + h, 0); beam(x, i * 12, h, i * 12 - h, 0); } } else { x.lineWidth = 4; [21, 43].forEach((v) => beam(x, 0, v, w, v)); beam(x, 32, 0, 32, h); }
+    x.lineWidth = 6; x.strokeRect(0, 0, w, h);
+  },
+  cap: () => (x, w, h) => { const r = rng(77); x.clearRect(0, 0, w, h); x.fillStyle = '#fff'; x.fillRect(0, 0, w, 40); for (let i = 0; i < 14; i++) { x.beginPath(); x.ellipse(r() * w, 30 + r() * 130, 30 + r() * 30, 22 + r() * 30, 0, 0, PI * 2); x.fill(); } },
+  clock: () => (x) => {
+    x.fillStyle = '#2b2a26'; x.beginPath(); x.arc(64, 64, 63, 0, PI * 2); x.fill(); x.fillStyle = '#f6edd2'; x.beginPath(); x.arc(64, 64, 56, 0, PI * 2); x.fill(); x.strokeStyle = '#2b2a26';
+    for (let i = 0; i < 12; i++) { const a = (i * PI) / 6; x.lineWidth = i % 3 ? 3 : 6; beam(x, 64 + Math.cos(a) * 44, 64 + Math.sin(a) * 44, 64 + Math.cos(a) * 52, 64 + Math.sin(a) * 52); }
+    x.lineWidth = 6; beam(x, 64, 64, 38, 48); x.lineWidth = 4; beam(x, 64, 64, 94, 40);
+  },
+  glow: () => (x, w, h) => { x.clearRect(0, 0, w, h); const g = x.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.35, 'rgba(255,255,255,.35)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, w, h); },
+};
+function edge(x, w, h) {
+  const g = x.createLinearGradient(0, 0, w, 0); g.addColorStop(0, 'rgba(244,247,251,1)'); g.addColorStop(0.2, 'rgba(244,247,251,0)'); g.addColorStop(0.8, 'rgba(244,247,251,0)'); g.addColorStop(1, 'rgba(244,247,251,1)'); x.fillStyle = g; x.fillRect(0, 0, w, h);
+  x.globalCompositeOperation = 'destination-in'; const a = x.createLinearGradient(0, 0, w, 0); a.addColorStop(0, 'rgba(0,0,0,0)'); a.addColorStop(0.12, 'rgba(0,0,0,1)'); a.addColorStop(0.88, 'rgba(0,0,0,1)'); a.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = a; x.fillRect(0, 0, w, h); x.globalCompositeOperation = 'source-over';
+}
+draws.cobble = () => (x, w, h) => { const r = rng(21); x.fillStyle = '#c9d0da'; x.fillRect(0, 0, w, h); for (let row = 0; row < 12; row++) { let X = -r() * 20; while (X < w) { const sw = 20 + r() * 16; x.fillStyle = jit(r() < 0.5 ? '#7b736b' : '#6a6763', 0.35, r); rr(x, X + 2, row * 21.33 + 2, sw - 4, 17, 6); X += sw; } } speck(x, w, h, 700, 'rgba(255,255,255,.7)', r); x.fillStyle = 'rgba(60,50,45,.25)'; for (let i = 0; i < 2; i++) x.fillRect(w * (0.3 + i * 0.34), 0, 10, h); edge(x, w, h); };
+draws.path = () => (x, w, h) => { const r = rng(22); x.fillStyle = '#d8d0c2'; x.fillRect(0, 0, w, h); speck(x, w, h, 3000, 'rgba(120,100,80,.18)', r); for (let i = 0; i < 14; i++) { x.fillStyle = jit('#a89c8a', 0.3, r); rr(x, 50 + r() * 140, r() * h, 22 + r() * 20, 16 + r() * 12, 8); } speck(x, w, h, 900, 'rgba(255,255,255,.6)', r); edge(x, w, h); };
+export const signTex = (t, bg, fg, font) => tex(512, 128, (x, w, h) => { x.fillStyle = bg; x.fillRect(0, 0, w, h); x.strokeStyle = fg; x.lineWidth = 6; x.strokeRect(10, 10, w - 20, h - 20); x.fillStyle = fg; x.font = font || 'bold 64px Georgia,serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, w / 2, h / 2 + 4); }, { wrap: false });
+export const glowTex = () => K.mats._glowTex || (K.mats._glowTex = tex(64, 64, draws.glow(), { wrap: false, alpha: true }));
+
+// ---------- materials ----------
+const c3 = (hex) => Color3.FromHexString(hex);
+const cache = {};
+export function M(hex, em, ei = 1) {
+  const k = hex + (em || '') + ei;
+  if (cache[k]) return cache[k];
+  const m = new StandardMaterial('m' + k, K.scene);
+  m.diffuseColor = c3(hex); m.specularColor = Color3.Black();
+  if (em) m.emissiveColor = c3(em).scale(ei);
+  return (cache[k] = m);
+}
+function texMat(name, t, opts = {}) {
+  const m = new StandardMaterial(name, K.scene);
+  m.diffuseTexture = t; m.specularColor = opts.spec ? c3(opts.spec) : Color3.Black();
+  if (opts.emissive) { m.emissiveTexture = t; m.emissiveColor = new Color3(opts.emissive, opts.emissive, opts.emissive); }
+  return m;
+}
+export function initKit(scene) {
+  K.scene = scene;
+  const S = K.mats;
+  S.SNOW = M('#f4f7fb'); S.SNOW.specularColor = new Color3(0.12, 0.13, 0.16); S.SNOW.specularPower = 48;
+  S.DARK = M('#1d2430'); S.WOOD = M('#4a3426'); S.CREAM = M('#e8e2d6'); S.FRAME = M('#3a2a20');
+  S.stone = texMat('stone', tex(256, 256, draws.stone('#b9a98c', '#d9d2c2')));
+  S.stone2 = texMat('stone2', tex(256, 256, draws.stone('#9b9a94', '#cfccc4')));
+  S.brick = texMat('brick', tex(256, 256, draws.brick()));
+  S.stucco = texMat('stucco', tex(256, 256, draws.stucco('#d8c3a0')));
+  S.stucco2 = texMat('stucco2', tex(256, 256, draws.stucco('#c9cfc4')));
+  S.timber = texMat('timber', tex(256, 256, draws.timber(), { wrap: false }));
+  S.gable = texMat('gableT', tex(256, 256, draws.gable(), { wrap: false }));
+  const roofs = { green: '#566f4c', brown: '#5e4637', slate: '#6c7480', red: '#7a3b33' };
+  S.roof = {}; for (const [k, v] of Object.entries(roofs)) S.roof[k] = texMat('roof' + k, tex(256, 256, draws.shingle(v), { ang: PI / 2 }));
+  const hip1 = tex(256, 256, draws.shingle('#5e4637')); hip1.uScale = 6; hip1.vScale = 3; S.hip = texMat('hip', hip1);
+  const hip2 = tex(256, 256, draws.shingle('#6c7480')); hip2.uScale = 8; hip2.vScale = 3; S.hip2 = texMat('hip2', hip2);
+  S.WIN = texMat('win', tex(64, 64, draws.pane(0), { wrap: false }), { emissive: 0.95 });
+  S.LEAD = texMat('lead', tex(64, 64, draws.pane(1), { wrap: false }), { emissive: 0.95 });
+  S.CLOCK = texMat('clock', tex(128, 128, draws.clock(), { wrap: false }), { emissive: 0.6 });
+  S.CAP = texMat('cap', tex(256, 256, draws.cap(), { alpha: true }));
+  S.LANTERN = M('#ffe2a0', '#ffc560', 1.1);
+  S.VC = new StandardMaterial('vc', scene); S.VC.specularColor = Color3.Black();
+  S.ICE = new StandardMaterial('ice', scene); S.ICE.specularColor = new Color3(0.5, 0.6, 0.7); S.ICE.emissiveColor = c3('#20324a');
+  S.BULB = ['#ff4d4d', '#3ddc84', '#ffd23f', '#4da6ff'].map((h, i) => { const m = new StandardMaterial('bulb' + i, scene); m.diffuseColor = c3(h); m.emissiveColor = c3(h); m.specularColor = Color3.Black(); m.metadata = { base: c3(h) }; return m; });
+  S.POOL = new StandardMaterial('pool', scene); S.POOL.disableLighting = true; S.POOL.emissiveColor = c3('#ffa24a').scale(0.5); S.POOL.opacityTexture = glowTex(); S.POOL.alphaMode = 1; S.POOL.zOffset = -4; S.POOL.backFaceCulling = false;
+  S.ROAD = texMat('road', tex(256, 256, draws.cobble(), { alpha: true })); S.ROAD.diffuseTexture.wrapU = Texture.CLAMP_ADDRESSMODE; S.ROAD.useAlphaFromDiffuseTexture = true; S.ROAD.zOffset = -3; S.ROAD.backFaceCulling = false;
+  S.PATH = texMat('path', tex(256, 256, draws.path(), { alpha: true })); S.PATH.diffuseTexture.wrapU = Texture.CLAMP_ADDRESSMODE; S.PATH.useAlphaFromDiffuseTexture = true; S.PATH.zOffset = -2; S.PATH.backFaceCulling = false;
+  S.BANK = M('#f4f7fb').clone('bank'); S.BANK.backFaceCulling = false;
+  S.GHOST = new StandardMaterial('ghost', scene); S.GHOST.disableLighting = true; S.GHOST.emissiveColor = Color3.White(); S.GHOST.alpha = 0.45;
+  S.GHOSTLINE = S.GHOST.clone('ghostline'); S.GHOSTLINE.alpha = 0.35; S.GHOSTLINE.backFaceCulling = false;
+  S.RINK = new StandardMaterial('rink', scene); S.RINK.diffuseColor = c3('#cfe9f6'); S.RINK.emissiveColor = c3('#20384f'); S.RINK.specularColor = new Color3(0.9, 0.9, 1); S.RINK.specularPower = 90;
+  S.BOARDS = M('#f4f7fb').clone('boards'); S.BOARDS.backFaceCulling = false;
+}
+
+// ---------- mesh helpers ----------
+const add = (p, m, mat, x = 0, y = 0, z = 0) => { m.parent = p; m.position.set(x, y, z); m.material = mat; return m; };
+export const node = (p, x = 0, y = 0, z = 0) => { const n = new TransformNode('n', K.scene); n.parent = p || null; n.position.set(x, y, z); return n; };
+export function box(p, w, h, d, mat, x, y, z, s) {
+  const o = { width: w, height: h, depth: d };
+  if (s) { const a = new Vector4(0, 0, w / s, h / s), b = new Vector4(0, 0, d / s, h / s), c = new Vector4(0, 0, w / s, d / s); o.faceUV = [a, a, b, b, c, c]; }
+  return add(p, MeshBuilder.CreateBox('b', o, K.scene), mat, x, y, z);
+}
+export const cyl = (p, top, bot, h, mat, x, y, z, t = 10, o = {}) => add(p, MeshBuilder.CreateCylinder('c', { diameterTop: top * 2, diameterBottom: bot * 2, height: h, tessellation: t, ...o }, K.scene), mat, x, y, z);
+export const sph = (p, r, mat, x, y, z, seg = 8, o = {}) => add(p, MeshBuilder.CreateSphere('s', { diameter: r * 2, segments: seg, ...o }, K.scene), mat, x, y, z);
+export const torus = (p, rad, th, mat, x, y, z, t = 14) => add(p, MeshBuilder.CreateTorus('t', { diameter: rad * 2, thickness: th * 2, tessellation: t }, K.scene), mat, x, y, z);
+export const tube = (p, pts, rad, mat, t = 5) => add(p, MeshBuilder.CreateTube('tb', { path: pts, radius: rad, tessellation: t }, K.scene), mat);
+// a plane whose visible face points +z (then rotated by ry around y)
+export function plane(p, w, h, mat, x, y, z, ry = 0, double = false) {
+  const n = node(p, x, y, z); n.rotation.y = ry;
+  const m = MeshBuilder.CreatePlane('p', { width: w, height: h, sideOrientation: double ? Mesh.DOUBLESIDE : Mesh.DEFAULTSIDE }, K.scene);
+  m.parent = n; m.rotation.y = PI; m.material = mat; return m;
+}
+// flat disc of light on the ground
+export function pool(p, x, z, s, y = 0) { const m = MeshBuilder.CreatePlane('pool', { size: s }, K.scene); add(p, m, K.mats.POOL, x, y + 0.05, z); m.rotation.x = PI / 2; return m; }
+// double-faced triangle (gable end); s = texture tile size or 0 to stretch
+export function tri(p, w, h, mat, s, x, y, z) {
+  const pos = [-w / 2, 0, 0, w / 2, 0, 0, 0, h, 0], uv = [];
+  for (let i = 0; i < 3; i++) { const px = pos[i * 3], py = pos[i * 3 + 1]; uv.push(s ? (px + w / 2) / s : (px + w / 2) / w, s ? py / s : py / h); }
+  const vd = new VertexData(); vd.positions = [...pos, ...pos]; vd.uvs = [...uv, ...uv]; vd.indices = [0, 1, 2, 3, 5, 4];
+  const nrm = []; VertexData.ComputeNormals(vd.positions, vd.indices, nrm); vd.normals = nrm;
+  const m = new Mesh('tri', K.scene); vd.applyToMesh(m); return add(p, m, mat, x, y, z);
+}
+export function colorize(m, hex) {
+  const c = c3(hex), n = m.getTotalVertices(), a = new Float32Array(n * 4);
+  for (let i = 0; i < n; i++) { a[i * 4] = c.r; a[i * 4 + 1] = c.g; a[i * 4 + 2] = c.b; a[i * 4 + 3] = 1; }
+  m.setVerticesData(VertexBuffer.ColorKind, a); m.material = K.mats.VC; return m;
+}
+// cylinder from point a to point b (local to parent)
+export function segment(p, a, b, r0, r1, mat, t = 6) {
+  const d = b.subtract(a), len = d.length(); if (len < 1e-3) return null;
+  const m = MeshBuilder.CreateCylinder('seg', { diameterTop: r1 * 2, diameterBottom: r0 * 2, height: len, tessellation: t }, K.scene);
+  m.parent = p; m.position = a.add(b).scale(0.5); m.rotationQuaternion = new Quaternion(); Quaternion.FromUnitVectorsToRef(UP, d.normalize(), m.rotationQuaternion); m.material = mat; return m;
+}
+// merge every mesh under root that shares a material into one mesh; nodes flagged metadata.keep stay animated
+export function bake(root) {
+  const groups = new Map();
+  const kept = (m) => { for (let n = m; n && n !== root; n = n.parent) if (n.metadata && n.metadata.keep) return true; return false; };
+  root.computeWorldMatrix(true);
+  for (const m of root.getChildMeshes(false)) {
+    if (kept(m) || !m.material || !m.getTotalVertices()) continue;
+    m.computeWorldMatrix(true);
+    const k = m.material.uniqueId + (m.isVerticesDataPresent(VertexBuffer.ColorKind) ? 'c' : '');
+    if (!groups.has(k)) groups.set(k, []); groups.get(k).push(m);
+  }
+  const out = [];
+  for (const list of groups.values()) {
+    const mat = list[0].material;
+    const merged = Mesh.MergeMeshes(list, true, true, undefined, false, false);
+    if (!merged) continue;
+    merged.material = mat; merged.parent = root; merged.isPickable = false; out.push(merged);
+  }
+  // drop empty transform nodes
+  root.getChildTransformNodes(false).forEach((n) => { if (n.getClassName() === 'TransformNode' && !n.isDisposed() && !kept(n) && !n.getChildMeshes(false).length && !(n.metadata && n.metadata.keep)) n.dispose(); });
+  return out;
+}

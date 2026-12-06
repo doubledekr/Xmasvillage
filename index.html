@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#0b1529">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Christmas Village</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./src/style.css">
+</head>
+<body>
+  <div id="app">
+    <canvas id="c" aria-label="3D Christmas village"></canvas>
+    <div id="load">Shoveling the lanes…</div>
+    <header class="top">
+      <div><h1>Christmas Village</h1><p id="stat"></p></div>
+      <div class="acts">
+        <button class="btn" id="drift" aria-pressed="false">Drift</button>
+        <button class="btn" id="undo">Undo</button>
+        <button class="btn" id="clear">Clear</button>
+      </div>
+    </header>
+    <div id="hint"></div>
+    <nav class="tray" aria-label="Village pieces">
+      <div class="tools">
+        <button class="btn" id="rot" title="Rotate (R)">Rotate</button>
+        <button class="btn go" id="done" hidden>Done</button>
+        <button class="btn" id="cancel" hidden>Cancel</button>
+      </div>
+      <div class="chips" id="chips"></div>
+    </nav>
+  </div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

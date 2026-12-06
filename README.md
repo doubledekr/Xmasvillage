@@ -1,0 +1,34 @@
+# Christmas Village
+
+A meditative 3D Christmas village builder for phone and desktop, made with [Babylon.js](https://www.babylonjs.com/).
+
+Lay out a snowy village on rolling hills: draw cobbled roads, footpaths, fences and stone walls, then place cottages, shops, an inn, a town hall, a bandstand, vendor stalls, a skating rink and trees. Bundled-up townsfolk wander the lanes, sleighs drive the roads, chimneys smoke and the windows glow under the moon.
+
+## Playing
+
+- **Place a piece:** pick it from the tray, then tap the ground to preview and tap again to place (one click on desktop). Buildings turn to face the nearest road; **Rotate** (or `R`) turns them further.
+- **Draw a lane, fence or wall:** tap points along the way, then **Done** (double-click or `Enter` on desktop). Ends snap onto lanes that are already there.
+- **Shape the land:** Raise land / Lower land.
+- **Look around:** drag to orbit, pinch or scroll to zoom, two fingers (or right-drag) to pan. **Drift** slowly circles the camera.
+- **Undo** steps back; the village saves automatically in your browser.
+
+## Developing
+
+```bash
+npm install
+npm run dev      # local server with hot reload
+npm run build    # production build into dist/
+```
+
+Pushing to `main` builds and deploys to GitHub Pages through `.github/workflows/deploy.yml`.
+In the repository settings, **Pages → Build and deployment → Source** must be set to **GitHub Actions** once.
+
+## Code map
+
+| File | What it holds |
+| --- | --- |
+| `src/main.js` | Engine, camera, moonlight and shadows, glow and post-processing, sky, snowfall, tray and input |
+| `src/world.js` | Terrain heights, lanes and walk graph, placing pieces, townsfolk and sleighs, chimney smoke, saving, the starting village |
+| `src/models.js` | Procedural models: every building, square piece, tree, person and the sleigh |
+| `src/kit.js` | Noise, painted canvas textures, materials, mesh helpers and `bake()` (merges each piece's meshes by material) |
+| `src/bjs.js` | Babylon.js imports in one place (deep paths keep the download small) |
