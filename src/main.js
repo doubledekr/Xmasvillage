@@ -6,7 +6,7 @@ import { K, PI, V, initKit, tex, glowTex, rng } from './kit.js';
 import { templates } from './models.js';
 import {
   W, DEF, GROUPS, LANE, LIM, halfW, makeTerrain, hAt, terrainChanged, ribbon, addRoad, dropRoad, nearestRoad, linesChanged,
-  autoRot, seatY, valid, makeModel, place, removeItem, itemData, plantGrove, spawn, popTarget, walk, serialize, save, loadSaved, load, DEFAULT,
+  autoRot, seatY, valid, lightSnap, makeModel, place, removeItem, itemData, plantGrove, spawn, popTarget, walk, serialize, save, loadSaved, load, DEFAULT,
 } from './world.js';
 
 const $ = (s) => document.querySelector(s);
@@ -34,7 +34,7 @@ moon.autoUpdateExtends = false; moon.orthoLeft = -36; moon.orthoRight = 36; moon
 const shadow = new ShadowGenerator(2048, moon); shadow.usePercentageCloserFiltering = true; shadow.filteringQuality = ShadowGenerator.QUALITY_MEDIUM; shadow.bias = 0.0008; shadow.normalBias = 0.02; shadow.darkness = 0.35;
 shadow.getShadowMap().refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE;
 K.shadow = shadow;
-const glow = new GlowLayer('glow', scene, { mainTextureFixedSize: mobile ? 256 : 512, blurKernelSize: 32 }); glow.intensity = 0.75; K.glow = glow;
+const glow = new GlowLayer('glow', scene, { mainTextureFixedSize: mobile ? 256 : 512, blurKernelSize: 48 }); glow.intensity = 1.05; K.glow = glow;
 
 // ---------- sky ----------
 {
@@ -97,7 +97,8 @@ function refresh() {
   if (!hover) { ring.setEnabled(false); if (ghost) ghost.setEnabled(false); return; }
   let { x, z } = hover, rad = 0.8, col = '#ffcf7a';
   if (isItem(tool) && ghost) {
-    const rot = autoRot(tool, x, z, 7) + rotOff, ok = valid(tool, x, z);
+    let rot = autoRot(tool, x, z, 7) + rotOff; const sn = tool === 'lights' && lightSnap(x, z); if (sn) { x = sn.x; z = sn.z; rot = sn.rot + rotOff; }
+    const ok = valid(tool, x, z);
     ghost.setEnabled(true); ghost.rotation.y = rot; ghost.position.set(x, seatY(tool, x, z, rot), z);
     K.mats.GHOST.emissiveColor = Color3.FromHexString(ok ? '#ffffff' : '#ff6b6b'); rad = DEF[tool].r; col = ok ? '#ffcf7a' : '#ff6b6b';
   } else if (isLine(tool)) {
@@ -134,8 +135,9 @@ function act(p) {
     else { const n = nearestRoad(x, z, (k, rd) => !rd.auto); if (n && n.d < halfW(n.rd.kind) + 0.35) { W.undo.push({ op: 'unroad', k: n.rd.kind, pts: n.rd.pts }); dropRoad(n.rd); linesChanged(); } }
     save(); stat(); refresh(); return;
   }
-  const rot = autoRot(tool, x, z, 7) + rotOff; if (!valid(tool, x, z)) return hint('Not enough room there');
-  const it = place(tool, x, z, rot, null, true); W.undo.push({ op: 'add', ids: [it.id] }); armed = false; save(); stat(); refresh(); hint();
+  let rot = autoRot(tool, x, z, 7) + rotOff, px = x, pz = z; const sn = tool === 'lights' && lightSnap(x, z); if (sn) { px = sn.x; pz = sn.z; rot = sn.rot + rotOff; }
+  if (!valid(tool, px, pz)) return hint('Not enough room there');
+  const it = place(tool, px, pz, rot, null, true); W.undo.push({ op: 'add', ids: [it.id] }); armed = false; save(); stat(); refresh(); hint();
 }
 $('#undo').onclick = () => {
   if (draft) { draft.pts.pop(); if (!draft.pts.length) draft = null; draftUI(); refresh(); hint(); return; }
@@ -183,7 +185,7 @@ scene.onBeforeRenderObservable.add(() => {
   const dt = Math.min(engine.getDeltaTime() / 1000, 0.05); time += dt; W.now = time; let anim = false;
   snow.emitter = camera.target.clone();
   K.mats.BULB.forEach((m, i) => { const v = 0.55 + 0.45 * Math.sin(time * 1.8 + i * 1.7); m.emissiveColor = m.metadata.base.scale(0.4 + v); });
-  const wf = 0.92 + 0.05 * Math.sin(time * 6.1) * Math.sin(time * 2.3); K.mats.WIN.emissiveColor.set(wf, wf, wf); K.mats.LEAD.emissiveColor.set(wf, wf, wf);
+  const wf = 1.5 + 0.08 * Math.sin(time * 6.1) * Math.sin(time * 2.3); K.mats.WIN.emissiveColor.set(wf, wf * 0.8, wf * 0.52); K.mats.LEAD.emissiveColor.set(wf, wf * 0.8, wf * 0.52);
   for (const it of W.items) {
     if (it.born > 0) { anim = true; const k = (time - it.born) / 0.45; if (k > 0) it.root.scaling.setAll(k >= 1 ? 1 : Math.max(0.01, ease(k))); if (k >= 1) it.born = -9; }
     const md = it.root.metadata;

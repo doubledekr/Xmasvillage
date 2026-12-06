@@ -94,7 +94,14 @@ export function person(r, extra) {
   const o = new TransformNode('person', K.scene), g = node(o); g.scaling.setAll(0.8);
   const parts = [colorize(cyl(g, 0.095, 0.14, 0.3, null, 0, 0.29, 0, 8), pick(COATS, r)), colorize(cyl(g, 0.085, 0.09, 0.06, null, 0, 0.45, 0, 8), pick(HATS, r)), colorize(sph(g, 0.085, null, 0, 0.53, 0, 8), pick(SKIN, r)),
     colorize(sph(g, 0.09, null, 0, 0.55, 0, 8, { slice: 0.5 }), pick(HATS, r)), colorize(sph(g, 0.035, null, 0, 0.65, 0, 6), '#f4f7fb')];
-  const k = r(); if (k < 0.2) parts.push(colorize(box(g, 0.12, 0.1, 0.08, null, 0.13, 0.26, 0.05), pick(['#c8323c', '#2d6b4a', '#d9b25a'], r))); else if (k < 0.3) parts.push(colorize(cyl(g, 0.05, 0.05, 0.08, null, 0.12, 0.25, 0.05, 8), '#7a4e2a'));
+  const k = r(), wrap = ['#c8323c', '#2d6b4a', '#d9b25a', '#3f6e8c', '#f4f7fb'];
+  if (k < 0.28) { // an armful of wrapped presents
+    let y = 0.24; for (let i = 0; i < 2 + ((r() * 2) | 0); i++) { const w = 0.15 - i * 0.025, h = 0.08 + r() * 0.03; const b = box(g, w, h, w * 0.8, null, (r() - 0.5) * 0.02, y + h / 2, 0.15); b.rotation.y = (r() - 0.5) * 0.3; parts.push(colorize(b, pick(wrap, r))); const rb = box(g, w + 0.006, h + 0.004, 0.02, null, b.position.x, b.position.y, 0.15); rb.rotation.y = b.rotation.y; parts.push(colorize(rb, pick(['#f4efe2', '#d9b25a', '#c8323c'], r))); y += h; }
+  } else if (k < 0.36) { // a little Christmas tree over the shoulder
+    const t = cyl(g, 0, 0.09, 0.5, null, 0.1, 0.5, -0.04, 7); t.rotation.z = 1.25; parts.push(colorize(t, '#1f553b')); const tr = cyl(g, 0.015, 0.015, 0.12, null, -0.16, 0.42, -0.04, 5); tr.rotation.z = 1.25; parts.push(colorize(tr, '#5a3b26'));
+  } else if (k < 0.46) { // shopping bags
+    [-1, 1].forEach((sd) => { if (sd < 0 && r() < 0.5) return; parts.push(colorize(box(g, 0.1, 0.12, 0.05, null, sd * 0.15, 0.2, 0.02), pick(['#c8323c', '#a88b62', '#2d6b4a', '#f4efe2'], r))); });
+  } else if (k < 0.52) parts.push(colorize(cyl(g, 0.05, 0.05, 0.08, null, 0.12, 0.25, 0.05, 8), '#7a4e2a'));
   if (extra) parts.push(colorize(box(g, 0.13, 0.1, 0.02, null, 0, 0.38, 0.13), '#6b1f26'));
   const body = Mesh.MergeMeshes(parts, true, true); body.material = S().VC; body.parent = g; body.isPickable = false;
   const legs = [-0.045, 0.045].map((x) => { const pv = node(g, x, 0.15, 0); const l = colorize(box(pv, 0.06, 0.15, 0.06, null, 0, -0.075, 0), '#232833'); l.isPickable = false; return pv; });

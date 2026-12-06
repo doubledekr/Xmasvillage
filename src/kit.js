@@ -127,7 +127,7 @@ export function initKit(scene) {
   S.VC = new StandardMaterial('vc', scene); S.VC.specularColor = Color3.Black();
   S.ICE = new StandardMaterial('ice', scene); S.ICE.specularColor = new Color3(0.5, 0.6, 0.7); S.ICE.emissiveColor = c3('#20324a');
   S.BULB = ['#ff4d4d', '#3ddc84', '#ffd23f', '#4da6ff'].map((h, i) => { const m = new StandardMaterial('bulb' + i, scene); m.diffuseColor = c3(h); m.emissiveColor = c3(h); m.specularColor = Color3.Black(); m.metadata = { base: c3(h) }; return m; });
-  S.POOL = new StandardMaterial('pool', scene); S.POOL.disableLighting = true; S.POOL.emissiveColor = c3('#ffa24a').scale(0.5); S.POOL.opacityTexture = glowTex(); S.POOL.alphaMode = 1; S.POOL.zOffset = -4; S.POOL.backFaceCulling = false;
+  S.POOL = new StandardMaterial('pool', scene); S.POOL.disableLighting = true; S.POOL.emissiveColor = c3('#ffa24a').scale(0.75); S.POOL.opacityTexture = glowTex(); S.POOL.alphaMode = 1; S.POOL.zOffset = -4; S.POOL.backFaceCulling = false;
   S.ROAD = texMat('road', tex(256, 256, draws.cobble(), { alpha: true })); S.ROAD.diffuseTexture.wrapU = Texture.CLAMP_ADDRESSMODE; S.ROAD.useAlphaFromDiffuseTexture = true; S.ROAD.zOffset = -3; S.ROAD.backFaceCulling = false;
   S.PATH = texMat('path', tex(256, 256, draws.path(), { alpha: true })); S.PATH.diffuseTexture.wrapU = Texture.CLAMP_ADDRESSMODE; S.PATH.useAlphaFromDiffuseTexture = true; S.PATH.zOffset = -2; S.PATH.backFaceCulling = false;
   S.WALK = texMat('walk', tex(256, 256, draws.flag(), { alpha: true })); S.WALK.diffuseTexture.wrapU = Texture.CLAMP_ADDRESSMODE; S.WALK.useAlphaFromDiffuseTexture = true; S.WALK.zOffset = -1; S.WALK.backFaceCulling = false;

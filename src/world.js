@@ -45,7 +45,38 @@ const caster = (m) => { if (K.shadow) K.shadow.addShadowCaster(m, false); m.rece
 // ---------- terrain ----------
 const baseH = (x, z) => { const r = Math.hypot(x, z); return (vnoise(x * 0.07 + 3, z * 0.07 - 2) * 1.6 + vnoise(x * 0.18, z * 0.18) * 0.45) * (0.3 + 0.7 * ss(8, 24, r)) + ss(27, 46, r) * 5 * (0.7 + 0.3 * vnoise(x * 0.05, z * 0.05)); };
 const GN = 121, GH = 60, hg = new Float32Array(GN * GN);
-function computeHeights() { for (let iz = 0; iz < GN; iz++) for (let ix = 0; ix < GN; ix++) { const x = ix - GH, z = iz - GH; let h = baseH(x, z); for (const s of W.strokes) { const d2 = (x - s[0]) ** 2 + (z - s[1]) ** 2; if (d2 < 120) h += s[2] * 0.85 * Math.exp(-d2 / 18); } hg[iz * GN + ix] = h; } }
+const raw = new Float32Array(GN * GN);
+function computeRaw() { for (let iz = 0; iz < GN; iz++) for (let ix = 0; ix < GN; ix++) { const x = ix - GH, z = iz - GH; let h = baseH(x, z); for (const s of W.strokes) { const d2 = (x - s[0]) ** 2 + (z - s[1]) ** 2; if (d2 < 120) h += s[2] * 0.85 * Math.exp(-d2 / 18); } raw[iz * GN + ix] = h; } }
+function computeHeights() { computeRaw(); applyGrading(); }
+const sample = (a, x, z) => { const gx = Math.min(GN - 1.001, Math.max(0, x + GH)), gz = Math.min(GN - 1.001, Math.max(0, z + GH)), ix = gx | 0, iz = gz | 0, fx = gx - ix, fz = gz - iz, i = iz * GN + ix; return a[i] * (1 - fx) * (1 - fz) + a[i + 1] * fx * (1 - fz) + a[i + GN] * (1 - fx) * fz + a[i + GN + 1] * fx * fz; };
+const cells = (cx, cz, R, fn) => { const x0 = Math.max(0, Math.floor(cx - R + GH)), x1 = Math.min(GN - 1, Math.ceil(cx + R + GH)), z0 = Math.max(0, Math.floor(cz - R + GH)), z1 = Math.min(GN - 1, Math.ceil(cz + R + GH)); for (let iz = z0; iz <= z1; iz++) for (let ix = x0; ix <= x1; ix++) fn(iz * GN + ix, ix - GH, iz - GH); };
+const graded = (t) => { const d = DEF[t]; return !d.nat && t !== 'lamp' && t !== 'lights'; };
+// Level a pad under each building and ease lanes into gentle grades, so the land is walkable.
+function applyGrading() {
+  hg.set(raw);
+  for (const it of W.items) {
+    if (!graded(it.type)) continue;
+    const d = DEF[it.type], [w, dd] = d.foot || [d.r * 1.2, d.r * 1.2], c = Math.cos(it.rot), s = Math.sin(it.rot);
+    const hs = [[0, 0], [w / 2, dd / 2], [-w / 2, dd / 2], [w / 2, -dd / 2], [-w / 2, -dd / 2]].map(([a, b]) => sample(raw, it.x + a * c + b * s, it.z - a * s + b * c));
+    const t = d.flat ? Math.max(...hs) : hs.reduce((p, q) => p + q) / 5;
+    cells(it.x, it.z, Math.hypot(w, dd) / 2 + 2, (i, x, z) => { const dx = x - it.x, dz = z - it.z, lx = dx * c - dz * s, lz = dx * s + dz * c, q = Math.hypot(Math.max(Math.abs(lx) - w / 2, 0), Math.max(Math.abs(lz) - dd / 2, 0)), k = 1 - ss(0.45, 1.9, q); if (k > 0) hg[i] += (t - hg[i]) * k; });
+  }
+  const bd = new Float32Array(GN * GN).fill(1e9), bh = new Float32Array(GN * GN), bw = new Float32Array(GN * GN);
+  for (const rd of W.roads) {
+    if (!LANE(rd.kind)) continue;
+    const ps = rd.s, n = ps.length, win = rd.kind === 'road' ? 5 : 3, hw = halfW(rd.kind), R = hw + 1.5;
+    let prof = ps.map((p) => sample(hg, p.x, p.z));
+    for (let pass = 0; pass < 2; pass++) prof = prof.map((_, i) => { let t = 0, c = 0; for (let k = -win; k <= win; k++) { const j = i + k; if (j >= 0 && j < n) { t += prof[j]; c++; } } return t / c; });
+    ps.forEach((p, k) => cells(p.x, p.z, R, (i, x, z) => { const d = Math.hypot(x - p.x, z - p.z); if (d < R && d < bd[i]) { bd[i] = d; bh[i] = prof[k]; bw[i] = 1 - ss(hw + 0.25, R, d); } }));
+  }
+  for (let i = 0; i < hg.length; i++) if (bw[i] > 0 && bd[i] < 1e9) hg[i] += (bh[i] - hg[i]) * bw[i];
+}
+export function regrade() { applyGrading(); updateTerrain(); W.items.forEach((it) => { it.root.position.y = seatY(it.type, it.x, it.z, it.rot); moveSmoke(it); }); W.shadowDirty = true; }
+export function lightSnap(x, z) {
+  const n = nearestRoad(x, z, (k, rd) => (k === 'road' || k === 'path') && !rd.auto); if (!n || n.d > 3) return null;
+  const sp = n.rd.s, i = sp.indexOf(n.p), a = sp[Math.max(0, i - 1)], b = sp[Math.min(sp.length - 1, i + 1)];
+  return { x: n.p.x, z: n.p.z, rot: Math.atan2(b.x - a.x, b.z - a.z) };
+}
 export function hAt(x, z) { const gx = Math.min(GN - 1.001, Math.max(0, x + GH)), gz = Math.min(GN - 1.001, Math.max(0, z + GH)), ix = gx | 0, iz = gz | 0, fx = gx - ix, fz = gz - iz, i = iz * GN + ix; return hg[i] * (1 - fx) * (1 - fz) + hg[i + 1] * fx * (1 - fz) + hg[i + GN] * (1 - fx) * fz + hg[i + GN + 1] * fx * fz; }
 let ground, forest = [];
 const fdata = [];
@@ -73,7 +104,7 @@ function updateTerrain() {
   forest.forEach((f, k) => f.thinInstanceSetBuffer('matrix', new Float32Array(bufs[k]), 16));
   W.shadowDirty = true;
 }
-export function terrainChanged() { computeHeights(); updateTerrain(); W.items.forEach((it) => { it.root.position.y = seatY(it.type, it.x, it.z, it.rot); moveSmoke(it); }); rebuildLines(); W.items.forEach(decorate); }
+export function terrainChanged() { computeRaw(); regrade(); rebuildLines(); W.items.forEach(decorate); }
 
 // ---------- lanes, fences, walls ----------
 function samples(pts, step) {
@@ -138,7 +169,7 @@ export function addRoad(kind, pts) { const rd = { id: ++W.rid, kind, pts, meshes
 export function dropRoad(rd) { rd.meshes.forEach((m) => m.dispose()); W.roads = W.roads.filter((r) => r !== rd); }
 export function rebuildLines() { W.roads.forEach((rd) => { rd.meshes.forEach((m) => m.dispose()); rd.meshes = lineMeshes(rd); }); W.shadowDirty = true; }
 export function nearestRoad(x, z, ok) { let best = null; for (const rd of W.roads) { if (ok && !ok(rd.kind, rd)) continue; for (const p of rd.s) { const d = Math.hypot(p.x - x, p.z - z); if (!best || d < best.d) best = { d, p, rd }; } } return best; }
-export function linesChanged() { if (!W.loading) { W.items.forEach(makeWalk); } rebuildLines(); buildGraph(); syncSleighs(); if (!W.loading) W.items.forEach(decorate); }
+export function linesChanged() { if (!W.loading) { W.items.forEach(makeWalk); regrade(); } rebuildLines(); buildGraph(); syncSleighs(); if (!W.loading) W.items.forEach(decorate); }
 
 // ---------- walkways & lived-in details ----------
 const toWorld = (it, lx, lz) => { const c = Math.cos(it.rot), s = Math.sin(it.rot); return [it.x + lx * c + lz * s, it.z - lx * s + lz * c]; };
@@ -176,7 +207,7 @@ export function decorate(it) {
   if (it.decor) { it.decor.dispose(); it.decor = null; }
   const d = DEF[it.type], rec = RECIPES[d.deco]; if (!rec) return;
   const r = rng(it.sd * 7 + 11), [w, fd] = footOf(d), door = d.door || 0, placed = [], root = new (it.root.constructor)('decor', K.scene);
-  root.parent = it.root; root.metadata = {};
+  root.metadata = {};
   const rootY = it.root.position.y;
   for (const [kind, prob, lo, hi, zones] of rec) {
     if (r() > prob) continue; const n = lo + ((r() * (hi - lo + 1)) | 0), zl = zones.split(' '), rad = DECOR[kind].rad;
@@ -187,12 +218,12 @@ export function decorate(it) {
       if (W.items.some((o) => o !== it && Math.hypot(o.x - x, o.z - z) < DEF[o.type].r * 0.85 + rad)) continue;
       if (W.roads.some((rd) => rd.s.some((p) => Math.abs(p.x - x) < 2 && Math.abs(p.z - z) < 2 && Math.hypot(p.x - x, p.z - z) < halfW(rd.kind) + rad + 0.05))) continue;
       const g = buildDecor(kind, r); g.parent = root; g.position.set(lx, hAt(x, z) - rootY - 0.02, lz); g.rotation.y = kind === 'customer' ? 0 : (r() - 0.5) * 1.2 + (zl.includes('door') ? 0 : r() * PI * 2);
-      placed.push([x, z, rad]); break;
+      placed.push([x, z, rad, kind]); break;
     }
   }
-  const meshes = bake(root);
+  const meshes = bake(root); root.parent = it.root;
   meshes.forEach((m) => { if (m.material === K.mats.POOL) { K.glow && K.glow.addExcludedMesh(m); return; } caster(m); });
-  it.decor = root; W.shadowDirty = true;
+  it.decor = root; it.decorPts = placed; W.shadowDirty = true;
 }
 const neighbours = (x, z, rad) => W.items.filter((o) => Math.hypot(o.x - x, o.z - z) < rad);
 
@@ -246,11 +277,11 @@ export function place(t, x, z, rot, sd, anim) {
   if (anim) root.scaling.setAll(0.01);
   if (root.metadata.smoke.length) { it.smoke = root.metadata.smoke.map(() => smokeAt(V())); moveSmoke(it); }
   W.items.push(it); W.shadowDirty = true;
-  if (!W.loading) { makeWalk(it); if (it.walk) { rebuildLines(); buildGraph(); syncSleighs(); } neighbours(x, z, d.r + 5).forEach(decorate); }
+  if (!W.loading) { makeWalk(it); if (graded(t)) regrade(); if (it.walk || graded(t)) { rebuildLines(); buildGraph(); syncSleighs(); } neighbours(x, z, d.r + 6).forEach(decorate); }
   W.folk.forEach((f) => { if (f.free && Math.hypot(f.g.position.x - x, f.g.position.z - z) < d.r) { const p = freePoint(); if (p) { f.g.position.copyFrom(p); f.tgt = null; } } });
   return it;
 }
-export function removeItem(it, anim) { W.items = W.items.filter((i) => i !== it); W.shadowDirty = true; if (it.walk) { dropWalk(it); if (!W.loading) { rebuildLines(); buildGraph(); } } if (!W.loading) neighbours(it.x, it.z, DEF[it.type].r + 5).forEach(decorate); (it.smoke || []).forEach((ps) => { ps.stop(); setTimeout(() => ps.dispose(), 5000); }); if (anim) { it.dying = W.now; W.dying.push(it); } else it.root.dispose(); }
+export function removeItem(it, anim) { W.items = W.items.filter((i) => i !== it); W.shadowDirty = true; const hadWalk = !!it.walk; dropWalk(it); if (!W.loading && (hadWalk || graded(it.type))) { if (graded(it.type)) regrade(); rebuildLines(); buildGraph(); } if (!W.loading) neighbours(it.x, it.z, DEF[it.type].r + 6).forEach(decorate); (it.smoke || []).forEach((ps) => { ps.stop(); setTimeout(() => ps.dispose(), 5000); }); if (anim) { it.dying = W.now; W.dying.push(it); } else it.root.dispose(); }
 W.dying = [];
 export const itemData = (i) => [i.type, +i.x.toFixed(2), +i.z.toFixed(2), +i.rot.toFixed(3), i.sd];
 export function plantGrove(cx, cz, seed, anim) {
@@ -310,7 +341,7 @@ export function load(data, anim) {
   W.strokes = (data.strokes || []).map((s) => s.slice()); computeHeights(); updateTerrain();
   (data.roads || []).forEach(([k, p]) => addRoad(k, p));
   (data.items || []).forEach((d) => place(...d, anim)); (data.groves || []).forEach(([x, z, s]) => plantGrove(x, z, s));
-  W.items.forEach(makeWalk); rebuildLines(); buildGraph(); syncSleighs();
+  W.items.forEach(makeWalk); regrade(); rebuildLines(); buildGraph(); syncSleighs();
   W.loading = false; W.items.forEach(decorate); W.shadowDirty = true;
 }
 export const DEFAULT = {
