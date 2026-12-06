@@ -1,5 +1,5 @@
 // Procedural models: buildings, square pieces, trees, people and the sleigh.
-import { Mesh, MeshBuilder, StandardMaterial, TransformNode } from './bjs.js';
+import { Color3, Mesh, MeshBuilder, StandardMaterial, TransformNode, VertexData } from './bjs.js';
 import { K, PI, V, rng, M, box, cyl, sph, torus, tube, plane, pool, tri, colorize, segment, node, signTex, UP } from './kit.js';
 
 const S = () => K.mats;
@@ -252,12 +252,43 @@ B.chapel = (g, r) => {
 };
 
 // ---------- square & street pieces ----------
+function starMesh(p, R, ri, depth, mat) {
+  const pos = [0, 0, depth, 0, 0, -depth];
+  for (let i = 0; i < 10; i++) { const a = PI / 2 + (i * PI) / 5, rad = i % 2 ? ri : R; pos.push(Math.cos(a) * rad, Math.sin(a) * rad, 0); }
+  const idx = []; for (let i = 0; i < 10; i++) { const a = 2 + i, b = 2 + ((i + 1) % 10); idx.push(0, b, a, 1, a, b); }
+  const vd = new VertexData(); vd.positions = pos; vd.indices = idx; const n = []; VertexData.ComputeNormals(pos, idx, n); vd.normals = n; vd.uvs = new Array((pos.length / 3) * 2).fill(0);
+  const m = new Mesh('star', K.scene); vd.applyToMesh(m); m.parent = p; m.material = mat; return m;
+}
+const BAUBLE = {};
+const bauble = (hex) => { if (BAUBLE[hex]) return BAUBLE[hex]; const m = new StandardMaterial('bauble' + hex, K.scene); m.diffuseColor = Color3.FromHexString(hex); m.specularColor = new Color3(0.9, 0.85, 0.7); m.specularPower = 64; m.emissiveColor = Color3.FromHexString(hex).scale(0.18); return (BAUBLE[hex] = m); };
 B.bigtree = (g, r) => {
-  const s = S(), T = templates(); tree(g, T.pine, 0, 0, 2, 0, 1.05);
-  for (let i = 0; i < 34; i++) { const t = r(), a = r() * PI * 2, y = 0.7 + t * 2.4, rad = 1.1 * (1 - t) + 0.12; sph(g, 0.065, s.BULB[i % 4], Math.cos(a) * rad, y, Math.sin(a) * rad, 6); }
-  const st = node(g, 0, 3.45, 0); st.metadata = { keep: true }; const star = MeshBuilder.CreatePolyhedron('star', { type: 1, size: 0.2 }, K.scene); star.parent = st; star.material = M('#ffd23f', '#ffb000', 1); star.scaling.set(1, 1.3, 0.5);
-  [[0.5, 0.6], [-0.6, 0.4], [0.1, -0.7]].forEach(([x, z], i) => { box(g, 0.26, 0.2, 0.26, M(['#c8323c', '#3f6e8c', '#d9b25a'][i]), x, 0.1, z); box(g, 0.27, 0.04, 0.06, M('#f4f7fb'), x, 0.12, z); });
-  pool(g, 0, 0, 3.6); g.metadata.star = st; return [];
+  const s = S(), H = 3.6, base = 0.45, R0 = 1.2, radAt = (y) => Math.max(0.05, R0 * (1 - (y - base) / (H - 0.1)));
+  cyl(g, 0.12, 0.16, 0.6, M('#4b3527'), 0, 0.3, 0, 8);
+  // layered, drooping branch skirts with snow on each shelf
+  const tiers = 8;
+  for (let i = 0; i < tiers; i++) {
+    const t = i / tiers, y = base + t * (H - 0.6), rad = R0 * (1 - t * 0.88), h = 0.75 - t * 0.25;
+    const c = cyl(g, 0, rad, h, M(i % 2 ? '#1f5a3c' : '#174a31'), 0, y + h / 2, 0, 18); c.rotation.y = r() * PI;
+    const sn = cyl(g, 0, rad * 0.62, h * 0.34, s.SNOW, 0, y + h * 0.78, 0, 18); sn.rotation.y = r() * PI;
+  }
+  // gold garland and a separate spiral of small lights
+  const helix = (turns, off, inset) => { const pts = []; for (let k = 0; k <= 140; k++) { const t = k / 140, y = 0.6 + t * (H - 0.75), a = off + t * PI * 2 * turns; const rd = radAt(y) * inset + 0.04; pts.push(V(Math.cos(a) * rd, y, Math.sin(a) * rd)); } return pts; };
+  const gold = new StandardMaterial('tinsel', K.scene); gold.diffuseColor = Color3.FromHexString('#e0b54a'); gold.specularColor = new Color3(1, 0.9, 0.6); gold.specularPower = 32; gold.emissiveColor = Color3.FromHexString('#5a4010');
+  tube(g, helix(4.5, 0, 0.86), 0.028, gold, 6);
+  const warmBulb = M('#fff1c8', '#ffd98a', 1);
+  const lp = helix(5.5, PI, 0.9); for (let k = 2; k < lp.length; k += 2) sph(g, 0.032, k % 10 === 0 ? s.BULB[(k / 10) % 4] : warmBulb, lp[k].x, lp[k].y - 0.03, lp[k].z, 5);
+  // shiny baubles
+  const cols = ['#b8262e', '#d9a93a', '#2f5d8c', '#b8262e', '#e8e2d6'];
+  for (let i = 0; i < 38; i++) { const y = 0.7 + r() * (H - 1.1), a = r() * PI * 2, rd = radAt(y) * 0.88 + 0.02; sph(g, 0.06 + r() * 0.035, bauble(pick(cols, r)), Math.cos(a) * rd, y - 0.05, Math.sin(a) * rd, 8); }
+  // five-point star
+  const st = node(g, 0, H + 0.3, 0); st.metadata = { keep: true };
+  starMesh(st, 0.26, 0.11, 0.06, M('#ffd23f', '#ffb000', 1.2));
+  // tree skirt and presents
+  const skirt = cyl(g, 1.35, 1.35, 0.03, M('#8e2a2e'), 0, 0.03, 0, 24); skirt.scaling.z = 0.95;
+  torus(g, 1.33, 0.03, M('#f4f7fb'), 0, 0.05, 0, 40);
+  const wrap = ['#c8323c', '#2d6b4a', '#d9b25a', '#3f6e8c', '#f4f7fb'];
+  for (let i = 0; i < 9; i++) { const a = r() * PI * 2, d = 1.0 + r() * 0.35, w = 0.18 + r() * 0.14, b = box(g, w, w * 0.75, w * 0.9, M(pick(wrap, r)), Math.cos(a) * d, w * 0.375 + 0.03, Math.sin(a) * d); b.rotation.y = r(); const rb = box(g, w + 0.008, w * 0.77, 0.03, M(pick(['#f4efe2', '#d9b25a', '#c8323c'], r)), b.position.x, b.position.y, b.position.z); rb.rotation.y = b.rotation.y; }
+  pool(g, 0, 0, 4); g.metadata.star = st; return [];
 };
 B.park = (g, r) => {
   const s = S(), T = templates(); snowman(g, 0.45, 0.35); bench(g, -0.35, -0.45); tree(g, T.pine, -0.6, 0.55, 0.55);

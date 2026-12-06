@@ -15,7 +15,7 @@ export const DEF = {
   chapel: { label: 'Chapel', sw: '#b9a98c', r: 1.45, foot: [1.3, 2.3], plinth: 1, pop: 2, door: 0, deco: 'civic' },
   townhall: { label: 'Town hall', sw: '#e8e2d6', r: 1.75, foot: [2.5, 2.4], plinth: 1, pop: 2, door: 0, deco: 'civic' },
   gazebo: { label: 'Bandstand', sw: '#3f5a4c', r: 1.45, door: 0, dz: 1.55, deco: 'square' },
-  bigtree: { label: 'Town tree', sw: '#2a7a4b', r: 1.4, deco: 'tree' },
+  bigtree: { label: 'Town tree', sw: '#2a7a4b', r: 1.55, deco: 'tree' },
   cocoa: { label: 'Cocoa stand', sw: '#6b1f26', r: 0.85, street: 1, deco: 'vendor' },
   chestnut: { label: 'Chestnut cart', sw: '#2c4a36', r: 0.75, street: 1, deco: 'vendor' },
   treelot: { label: 'Tree lot', sw: '#1f553b', r: 1.75 },
