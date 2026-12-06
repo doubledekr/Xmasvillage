@@ -9,6 +9,7 @@ export { Curve3 } from '@babylonjs/core/Maths/math.path';
 export { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline';
 export { DirectionalLight } from '@babylonjs/core/Lights/directionalLight';
 export { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
+export { PointLight } from '@babylonjs/core/Lights/pointLight';
 export { GlowLayer } from '@babylonjs/core/Layers/glowLayer';
 export { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imageProcessingConfiguration';
 export { Mesh } from '@babylonjs/core/Meshes/mesh';

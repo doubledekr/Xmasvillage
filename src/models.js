@@ -3,6 +3,7 @@ import { Mesh, MeshBuilder, StandardMaterial, TransformNode } from './bjs.js';
 import { K, PI, V, rng, M, box, cyl, sph, torus, tube, plane, pool, tri, colorize, segment, node, signTex, UP } from './kit.js';
 
 const S = () => K.mats;
+let R = Math.random;
 const sign = (p, text, w, h, bg, fg, x, y, z, ry = 0, font) => {
   const m = new StandardMaterial('sign', K.scene);
   m.diffuseTexture = signTex(text, bg, fg, font); m.emissiveTexture = m.diffuseTexture; m.emissiveColor.set(0.35, 0.32, 0.28); m.specularColor.set(0, 0, 0); m.backFaceCulling = false;
@@ -10,22 +11,24 @@ const sign = (p, text, w, h, bg, fg, x, y, z, ry = 0, font) => {
 };
 
 // ---------- architectural parts ----------
-export function gable(p, { w, d, h, y, roof, gm, gs = 0, ov = 0.14, heavy = false, r = Math.random }) {
-  const s = S(), cov = heavy ? 0.96 : 0.82;
+export function gable(p, { w, d, h, y, roof, gm, gs = 0, ov = 0.14, heavy = false, r = Math.random, trim }) {
+  const s = S(), cov = heavy ? 0.96 : 0.82; trim = trim || s.WOOD;
   [1, -1].forEach((sd) => tri(p, w, h, gm, gs, 0, y, sd * (d / 2 + 0.002)));
   const a = Math.atan2(h, w / 2), Ln = Math.hypot(w / 2, h) + ov, D = d + ov * 2;
   [-1, 1].forEach((sd) => {
     const cx = sd * w / 4 + sd * Math.sin(a) * 0.045, cy = y + h / 2 + Math.cos(a) * 0.045;
     const pv = node(p, cx, cy, 0); pv.rotation.z = -sd * a;
     box(pv, Ln, 0.08, D, roof, 0, 0, 0, 0.7);
-    box(pv, Ln * cov, 0.06, D * 0.985, s.SNOW, (sd < 0 ? 1 : -1) * Ln * (1 - cov) / 2, 0.07, 0);
-    const lip = cyl(pv, 0.045, 0.045, D * 0.985, s.SNOW, sd < 0 ? Ln * (0.5 - cov) : Ln * (cov - 0.5), 0.07, 0, 6); lip.rotation.x = PI / 2;
+    box(pv, Ln * cov, 0.08, D * 0.985, s.SNOW, (sd < 0 ? 1 : -1) * Ln * (1 - cov) / 2, 0.08, 0);
+    const lip = cyl(pv, 0.065, 0.065, D * 0.985, s.SNOW, sd < 0 ? Ln * (0.5 - cov) : Ln * (cov - 0.5), 0.07, 0, 9); lip.rotation.x = PI / 2; lip.scaling.set(1, 1, 0.8);
+    [-1, 1].forEach((e) => box(pv, Ln * 1.0, 0.1, 0.045, trim, 0, -0.01, e * (D / 2 - 0.03)));
     const ex = cx + sd * Ln / 2 * Math.cos(a), ey = cy - Ln / 2 * Math.sin(a);
     for (let z = -D / 2 + 0.05; z < D / 2; z += 0.085) if (r() < 0.55) {
       const len = 0.05 + r() * 0.17, ic = cyl(p, 0, 0.016, len, s.ICE, ex, ey - len / 2 - 0.02, z, 5); ic.rotation.x = PI;
     }
   });
-  box(p, 0.13, 0.1, D, s.SNOW, 0, y + h + 0.05, 0);
+  const rc = cyl(p, 0.06, 0.06, D * 1.01, roof, 0, y + h + 0.03, 0, 8); rc.rotation.x = PI / 2;
+  const rs = cyl(p, 0.075, 0.075, D * (heavy ? 1 : 0.75), s.SNOW, 0, y + h + 0.07, (r() - 0.5) * D * 0.15, 8); rs.rotation.x = PI / 2; rs.scaling.set(1.2, 1, 0.7);
 }
 export function hip(p, w, d, h, y, mat) {
   const k = cyl(p, 0, 1, h, mat || S().hip, 0, y + h / 2, 0, 4); k.rotation.y = PI / 4; k.scaling.set(w / 1.414, 1, d / 1.414);
@@ -34,11 +37,22 @@ export function hip(p, w, d, h, y, mat) {
 export function win(p, w, h, x, y, z, mat, ry = 0) {
   const n = node(p, x, y, z); n.rotation.y = ry;
   plane(n, w + 0.07, h + 0.07, S().FRAME, 0, 0, 0.004);
-  plane(n, w, h, mat || S().WIN, 0, 0, 0.008);
-  box(n, w + 0.12, 0.035, 0.08, S().SNOW, 0, -h / 2 - 0.045, 0.04);
+  const s = S(); let m = mat || s.WIN; if (m === s.WIN) { const q = R(); m = q < 0.22 ? s.WINC : q < 0.3 ? s.WINT : s.WIN; }
+  plane(n, w, h, m, 0, 0, 0.008);
+  box(n, w + 0.12, 0.035, 0.08, s.SNOW, 0, -h / 2 - 0.045, 0.04);
+  if (ry === 0 && w < 0.6 && h < 0.5) {
+    const q = R();
+    if (q < 0.35) { box(n, w + 0.06, 0.08, 0.1, M('#5a3a26'), 0, -h / 2 - 0.1, 0.07); for (let i = 0; i < 4; i++) sph(n, 0.045, M('#2a5a3a'), -w / 2 + 0.04 + i * (w - 0.08) / 3, -h / 2 - 0.05, 0.08, 5).scaling.y = 0.7; for (let i = 0; i < 3; i++) sph(n, 0.018, M('#c8323c'), (R() - 0.5) * w, -h / 2 - 0.03, 0.12, 4); box(n, w + 0.07, 0.025, 0.11, s.SNOW, 0, -h / 2 - 0.035, 0.07); }
+    else if (q < 0.6) { const c = M(pick(['#2f4a3a', '#6b1f26', '#23324d', '#5a3a26'], R)); [-1, 1].forEach((sd) => box(n, w * 0.42, h + 0.04, 0.02, c, sd * (w / 2 + w * 0.24), 0, 0.012)); }
+  }
   return n;
 }
-export const door = (p, w, h, x, z, c) => { box(p, w, h, 0.04, M(c), x, h / 2, z); sph(p, 0.018, M('#d9b25a'), x + w * 0.3, h * 0.45, z + 0.03, 4); };
+export const door = (p, w, h, x, z, c) => {
+  const s = S(); box(p, w, h, 0.04, M(c), x, h / 2, z); sph(p, 0.018, M('#d9b25a'), x + w * 0.3, h * 0.45, z + 0.03, 4);
+  box(p, w + 0.08, h + 0.05, 0.03, R() < 0.5 ? s.CREAM : s.stone2, x, (h + 0.05) / 2, z - 0.004);
+  box(p, w * 0.8, 0.07, 0.05, M('#5a3a26'), x, 0.02, z + 0.05);
+  if (R() < 0.5) { const hv = node(p, x, h + 0.08, z + 0.1); [-1, 1].forEach((sd) => { const q = box(hv, w * 0.42 + 0.06, 0.03, 0.22, M('#5e4637'), sd * w * 0.2, 0, 0); q.rotation.z = -sd * 0.5; const sn = box(hv, w * 0.42 + 0.06, 0.03, 0.22, s.SNOW, sd * w * 0.2, 0.025, 0); sn.rotation.z = -sd * 0.5; }); }
+};
 export const lantern = (p, x, y, z) => { box(p, 0.1, 0.14, 0.1, S().LANTERN, x, y, z); const c = cyl(p, 0, 0.08, 0.07, S().DARK, x, y + 0.1, z, 4); c.rotation.y = PI / 4; };
 export const wreath = (p, x, y, z) => { const t = torus(p, 0.075, 0.028, M('#2a6b3f'), x, y, z); t.rotation.x = PI / 2; box(p, 0.06, 0.04, 0.02, M('#c8323c'), x, y - 0.07, z + 0.02); };
 export const drift = (p, x, z, s) => { const m = sph(p, 0.5, S().SNOW, x, 0, z, 6); m.scaling.set(s, s * 0.32, s * 0.7); };
@@ -298,6 +312,7 @@ B.chestnut = (g, r) => {
   cyl(g, 0.012, 0.012, 1, s.DARK, 0.2, 1, 0, 4); cyl(g, 0, 0.55, 0.26, M('#c8323c'), 0.2, 1.5, 0, 8); cyl(g, 0, 0.45, 0.2, s.SNOW, 0.2, 1.56, 0, 8);
   sign(g, 'Roast Chestnuts', 0.5, 0.12, '#f1e3c2', '#4a1f24', 0, 0.45, 0.231, 0, 'bold 54px Georgia,serif');
   const v = person(r); v.parent = g; v.position.set(0.25, 0, -0.45); pool(g, -0.1, 0, 1.8);
+  g.metadata.sparks = [V(-0.1, 0.82, 0)];
   return [V(-0.1, 0.9, 0)];
 };
 B.treelot = (g, r) => {
@@ -327,7 +342,9 @@ B.birch = (g, r) => { const T = templates(); for (let i = 0; i < 1 + ((r() * 3) 
 // build a piece: returns root node with metadata (smoke points, animated parts)
 export function buildPiece(type, r) {
   const root = new TransformNode(type, K.scene); root.metadata = {};
+  R = rng(Math.floor(r() * 1e9));
   const smoke = B[type](root, r) || [];
+  root.metadata.lights = LIGHTS[type] || [];
   root.metadata.smoke = smoke;
   return root;
 }
@@ -364,3 +381,22 @@ export const DECOR = {
   milkcans: { rad: 0.2, b: (p) => { [[-0.07, 0], [0.08, 0.04]].forEach(([x, z]) => { cyl(p, 0.07, 0.08, 0.26, M('#9aa3ad'), x, 0.13, z); cyl(p, 0.04, 0.05, 0.05, M('#9aa3ad'), x, 0.29, z); }); } },
 };
 export function buildDecor(kind, r) { const root = new TransformNode('decor', K.scene); DECOR[kind].b(root, r); return root; }
+
+// warm points of light the lighting rig can borrow (local to each piece)
+const LIGHTS = { bigtree: [V(0, 1.8, 0)], gazebo: [V(0, 1.3, 0)], inn: [V(0, 0.8, 1.2)], townhall: [V(0, 1, 1.7)], cocoa: [V(0, 1.1, 0.5)], chestnut: [V(-0.1, 1, 0.2)], shop: [V(0, 0.8, 1.2)], tea: [V(0, 0.9, 1)], wine: [V(0, 0.8, 1)], stone: [V(0.15, 0.6, 1.1)], cottage: [V(0, 0.6, 1)], lamp: [V(0, 1.85, 0)], rink: [V(0, 1.2, 0)], carolers: [V(0.85, 1.05, 0.3)], chapel: [V(0, 0.8, 1.6)], townhouses: [V(0, 0.8, 1)] };
+
+export function dog(r) {
+  const o = new TransformNode('dog', K.scene), parts = [], col = pick(['#8a5a2e', '#2b2622', '#c9a36a', '#f0ead8', '#6b4a2e'], r);
+  const c = (m, cc = col) => { parts.push(colorize(m, cc)); return m; };
+  c(box(o, 0.12, 0.11, 0.3, null, 0, 0.17, 0)); c(box(o, 0.1, 0.1, 0.12, null, 0, 0.25, 0.17)); c(box(o, 0.06, 0.05, 0.06, null, 0, 0.23, 0.25)); c(box(o, 0.03, 0.05, 0.03, null, -0.04, 0.31, 0.15), '#3a2a20'); c(box(o, 0.03, 0.05, 0.03, null, 0.04, 0.31, 0.15), '#3a2a20');
+  if (r() < 0.5) c(box(o, 0.125, 0.03, 0.04, null, 0, 0.22, 0.12), '#c8323c');
+  const body = Mesh.MergeMeshes(parts, true, true); body.material = K.mats.VC; body.parent = o; body.isPickable = false;
+  const legs = [[-0.04, 0.1], [0.04, 0.1], [-0.04, -0.1], [0.04, -0.1]].map(([x, z]) => { const pv = node(o, x, 0.12, z); colorize(box(pv, 0.03, 0.12, 0.03, null, 0, -0.06, 0), col); return pv; });
+  const tail = node(o, 0, 0.2, -0.15); colorize(box(tail, 0.025, 0.025, 0.1, null, 0, 0.03, -0.04), col).rotation.x = -0.6;
+  o.metadata = { legs, tail }; return o;
+}
+export function bird() {
+  const o = new TransformNode('bird', K.scene); colorize(sph(o, 0.04, null, 0, 0, 0, 5), '#2b2f3a').scaling.z = 1.6;
+  const wings = [-1, 1].map((sd) => { const pv = node(o, sd * 0.02, 0, 0); const w = MeshBuilder.CreatePlane('w', { width: 0.12, height: 0.06, sideOrientation: Mesh.DOUBLESIDE }, K.scene); w.parent = pv; w.position.x = sd * 0.06; w.rotation.x = PI / 2; colorize(w, '#2b2f3a'); return pv; });
+  o.metadata = { wings }; return o;
+}

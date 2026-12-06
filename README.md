@@ -9,10 +9,11 @@ Lay out a snowy village on rolling hills: draw cobbled roads, footpaths, fences 
 - **Place a piece:** pick it from the tray, then tap the ground to preview and tap again to place (one click on desktop). Buildings turn to face the nearest road; **Rotate** (or `R`) turns them further.
 - **Draw a lane, fence or wall:** tap points along the way, then **Done** (double-click or `Enter` on desktop). Ends snap onto lanes that are already there.
 - **Shape the land:** Raise land / Lower land.
-- **Look around:** drag to orbit, pinch or scroll to zoom, two fingers (or right-drag) to pan. **Drift** slowly circles the camera.
+- **Look around:** drag to orbit, pinch or scroll to zoom, two fingers (or right-drag) to pan. **Drift** slowly circles the camera. **Tour** glides between favourite spots like a postcard slideshow; tap anywhere to stop.
 - Buildings get a stone walkway from the front door to the nearest road or path, plus details that suit them: bushes, woodpiles, sleds and mailboxes at homes; planters, barrels, crates and sandwich boards at shops; benches and lamps at the town hall and bandstand.
 - **String lights** snap to the middle of a road or path and turn to span it.
 - The ground levels itself under buildings and eases lanes into gentle grades, so everything is walkable.
+- Life around town: dogs out walking with their people, birds lifting off the rooftops, sparks from the chestnut brazier, flickering lanterns and mist settling in the low ground.
 - **Undo** steps back; the village saves automatically in your browser.
 
 ## Installing as an app

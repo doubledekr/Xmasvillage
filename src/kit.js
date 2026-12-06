@@ -68,6 +68,18 @@ const draws = {
     if (lead) { x.lineWidth = 2; for (let i = -4; i < 8; i++) { beam(x, i * 12, h, i * 12 + h, 0); beam(x, i * 12, h, i * 12 - h, 0); } } else { x.lineWidth = 4; [21, 43].forEach((v) => beam(x, 0, v, w, v)); beam(x, 32, 0, 32, h); }
     x.lineWidth = 6; x.strokeRect(0, 0, w, h);
   },
+  paneCurtain: () => (x, w, h) => {
+    const g = x.createRadialGradient(32, 30, 4, 32, 32, 44); g.addColorStop(0, '#ffe6a8'); g.addColorStop(1, '#ff9440'); x.fillStyle = g; x.fillRect(0, 0, w, h);
+    x.fillStyle = 'rgba(150,30,35,.85)'; x.beginPath(); x.moveTo(0, 0); x.lineTo(20, 0); x.quadraticCurveTo(10, 30, 16, 64); x.lineTo(0, 64); x.fill(); x.beginPath(); x.moveTo(64, 0); x.lineTo(44, 0); x.quadraticCurveTo(54, 30, 48, 64); x.lineTo(64, 64); x.fill();
+    x.fillStyle = 'rgba(120,20,25,.9)'; x.fillRect(0, 0, 64, 6); x.strokeStyle = '#3a2416'; x.lineWidth = 3; beam(x, 32, 0, 32, h); x.lineWidth = 6; x.strokeRect(0, 0, w, h);
+  },
+  paneTree: () => (x, w, h) => {
+    const g = x.createRadialGradient(32, 32, 4, 32, 32, 44); g.addColorStop(0, '#ffdf98'); g.addColorStop(1, '#ff8f3a'); x.fillStyle = g; x.fillRect(0, 0, w, h);
+    x.fillStyle = '#2a4a2c'; x.beginPath(); x.moveTo(32, 12); x.lineTo(50, 58); x.lineTo(14, 58); x.fill();
+    ['#ff4d4d', '#ffd23f', '#4da6ff', '#3ddc84', '#ff4d4d', '#ffd23f'].forEach((c, i) => { x.fillStyle = c; x.beginPath(); x.arc(22 + (i * 9) % 22, 28 + i * 5, 2.4, 0, PI * 2); x.fill(); });
+    x.fillStyle = '#ffe680'; x.beginPath(); x.arc(32, 12, 3.5, 0, PI * 2); x.fill(); x.strokeStyle = '#3a2416'; x.lineWidth = 4; beam(x, 0, 32, w, 32); x.lineWidth = 6; x.strokeRect(0, 0, w, h);
+  },
+  noise: () => (x, w, h) => { const r = rng(91); x.clearRect(0, 0, w, h); for (let i = 0; i < 140; i++) { const cx = r() * w, cy = r() * h, rad = 20 + r() * 70, g = x.createRadialGradient(cx, cy, 0, cx, cy, rad); g.addColorStop(0, `rgba(255,255,255,${0.25 + r() * 0.35})`); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; for (const ox of [-w, 0, w]) for (const oy of [-h, 0, h]) { x.save(); x.translate(ox, oy); x.fillRect(cx - rad, cy - rad, rad * 2, rad * 2); x.restore(); } } },
   cap: () => (x, w, h) => { const r = rng(77); x.clearRect(0, 0, w, h); x.fillStyle = '#fff'; x.fillRect(0, 0, w, 40); for (let i = 0; i < 14; i++) { x.beginPath(); x.ellipse(r() * w, 30 + r() * 130, 30 + r() * 30, 22 + r() * 30, 0, 0, PI * 2); x.fill(); } },
   clock: () => (x) => {
     x.fillStyle = '#2b2a26'; x.beginPath(); x.arc(64, 64, 63, 0, PI * 2); x.fill(); x.fillStyle = '#f6edd2'; x.beginPath(); x.arc(64, 64, 56, 0, PI * 2); x.fill(); x.strokeStyle = '#2b2a26';
@@ -121,6 +133,10 @@ export function initKit(scene) {
   const hip2 = tex(256, 256, draws.shingle('#6c7480')); hip2.uScale = 8; hip2.vScale = 3; S.hip2 = texMat('hip2', hip2);
   S.WIN = texMat('win', tex(64, 64, draws.pane(0), { wrap: false }), { emissive: 0.95 });
   S.LEAD = texMat('lead', tex(64, 64, draws.pane(1), { wrap: false }), { emissive: 0.95 });
+  S.WINC = texMat('winc', tex(64, 64, draws.paneCurtain(), { wrap: false }), { emissive: 0.95 });
+  S.WINT = texMat('wint', tex(64, 64, draws.paneTree(), { wrap: false }), { emissive: 0.95 });
+  S.WINS = [S.WIN, S.LEAD, S.WINC, S.WINT];
+  S.MIST = tex(512, 512, draws.noise(), { alpha: true });
   S.CLOCK = texMat('clock', tex(128, 128, draws.clock(), { wrap: false }), { emissive: 0.6 });
   S.CAP = texMat('cap', tex(256, 256, draws.cap(), { alpha: true }));
   S.LANTERN = M('#ffe2a0', '#ffc560', 1.1);
@@ -178,7 +194,7 @@ export function segment(p, a, b, r0, r1, mat, t = 6) {
   m.parent = p; m.position = a.add(b).scale(0.5); m.rotationQuaternion = new Quaternion(); Quaternion.FromUnitVectorsToRef(UP, d.normalize(), m.rotationQuaternion); m.material = mat; return m;
 }
 // merge every mesh under root that shares a material into one mesh; nodes flagged metadata.keep stay animated
-export function bake(root) {
+export function bake(root, wobble = 0) {
   const groups = new Map();
   const kept = (m) => { for (let n = m; n && n !== root; n = n.parent) if (n.metadata && n.metadata.keep) return true; return false; };
   root.computeWorldMatrix(true);
@@ -193,9 +209,30 @@ export function bake(root) {
     const mat = list[0].material;
     const merged = Mesh.MergeMeshes(list, true, true, undefined, false, false);
     if (!merged) continue;
+    if (wobble) { crook(merged, wobble); if (K.mats.WINS && K.mats.WINS.includes(mat)) merged.removeVerticesData(VertexBuffer.ColorKind); }
     merged.material = mat; merged.parent = root; merged.isPickable = false; out.push(merged);
   }
   // drop empty transform nodes
   root.getChildTransformNodes(false).forEach((n) => { if (n.getClassName() === 'TransformNode' && !n.isDisposed() && !kept(n) && !n.getChildMeshes(false).length && !(n.metadata && n.metadata.keep)) n.dispose(); });
   return out;
+}
+
+// Gentle lean and wobble so buildings read as hand-made rather than machine-perfect.
+// The offset is a smooth field over space, so parts that touch stay touching.
+export function crook(mesh, seed) {
+  const r = rng(seed), lx = (r() - 0.5) * 0.045, lz = (r() - 0.5) * 0.045, W = 0.022, o = r() * 50;
+  const pos = mesh.getVerticesData(VertexBuffer.PositionKind); if (!pos) return;
+  for (let i = 0; i < pos.length; i += 3) {
+    const x = pos[i], y = pos[i + 1], z = pos[i + 2], yy = Math.max(0, y);
+    pos[i] = x + yy * lx + W * vnoise(x * 1.7 + o, y * 1.7) * Math.min(1, yy);
+    pos[i + 2] = z + yy * lz + W * vnoise(z * 1.7 - o, y * 1.7 + 9) * Math.min(1, yy);
+    pos[i + 1] = y + W * 0.6 * vnoise(x * 1.3 + z * 1.3, o) * Math.min(1, yy);
+  }
+  mesh.setVerticesData(VertexBuffer.PositionKind, pos, false);
+  const nrm = []; VertexData.ComputeNormals(pos, mesh.getIndices(), nrm); mesh.setVerticesData(VertexBuffer.NormalKind, nrm, false);
+  mesh.refreshBoundingInfo();
+  // baked-mask style weathering: walls darken softly toward the ground
+  const n = pos.length / 3, col = new Float32Array(n * 4);
+  for (let i = 0; i < n; i++) { const y = pos[i * 3 + 1], k = Math.min(1, 0.74 + 0.26 * ss(-0.1, 1.3, y) + 0.05 * vnoise(pos[i * 3] * 3 + o, pos[i * 3 + 2] * 3)); col[i * 4] = k; col[i * 4 + 1] = k * 0.99; col[i * 4 + 2] = k * 0.97; col[i * 4 + 3] = 1; }
+  mesh.setVerticesData(VertexBuffer.ColorKind, col, false);
 }

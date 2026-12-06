@@ -1,7 +1,7 @@
 // The village world: terrain, lanes, placed pieces, townsfolk, sleighs, smoke and saving.
 import { Color4, Matrix, Mesh, MeshBuilder, ParticleSystem, Quaternion, StandardMaterial, Color3, Vector3, VertexBuffer, VertexData, Curve3 } from './bjs.js';
 import { K, PI, V, rng, vnoise, ss, colorize, bake, glowTex, jit } from './kit.js';
-import { buildPiece, templates, person, sleigh, buildDecor, DECOR } from './models.js';
+import { buildPiece, templates, person, sleigh, buildDecor, DECOR, dog } from './models.js';
 
 export const LIM = 28;
 export const DEF = {
@@ -104,7 +104,7 @@ function updateTerrain() {
   forest.forEach((f, k) => f.thinInstanceSetBuffer('matrix', new Float32Array(bufs[k]), 16));
   W.shadowDirty = true;
 }
-export function terrainChanged() { computeRaw(); regrade(); rebuildLines(); W.items.forEach(decorate); }
+export function terrainChanged() { computeRaw(); regrade(); rebuildLines(); W.items.forEach(decorate); refreshScatter(); }
 
 // ---------- lanes, fences, walls ----------
 function samples(pts, step) {
@@ -169,7 +169,7 @@ export function addRoad(kind, pts) { const rd = { id: ++W.rid, kind, pts, meshes
 export function dropRoad(rd) { rd.meshes.forEach((m) => m.dispose()); W.roads = W.roads.filter((r) => r !== rd); }
 export function rebuildLines() { W.roads.forEach((rd) => { rd.meshes.forEach((m) => m.dispose()); rd.meshes = lineMeshes(rd); }); W.shadowDirty = true; }
 export function nearestRoad(x, z, ok) { let best = null; for (const rd of W.roads) { if (ok && !ok(rd.kind, rd)) continue; for (const p of rd.s) { const d = Math.hypot(p.x - x, p.z - z); if (!best || d < best.d) best = { d, p, rd }; } } return best; }
-export function linesChanged() { if (!W.loading) { W.items.forEach(makeWalk); regrade(); } rebuildLines(); buildGraph(); syncSleighs(); if (!W.loading) W.items.forEach(decorate); }
+export function linesChanged() { if (!W.loading) { W.items.forEach(makeWalk); regrade(); } rebuildLines(); buildGraph(); syncSleighs(); if (!W.loading) { W.items.forEach(decorate); refreshScatter(); } }
 
 // ---------- walkways & lived-in details ----------
 const toWorld = (it, lx, lz) => { const c = Math.cos(it.rot), s = Math.sin(it.rot); return [it.x + lx * c + lz * s, it.z - lx * s + lz * c]; };
@@ -255,7 +255,7 @@ export function valid(t, x, z) {
 export function makeModel(t, sd, ghost) {
   const d = DEF[t], root = buildPiece(t, rng(sd));
   if (d.plinth) { const [w, dd] = d.foot; const b = MeshBuilder.CreateBox('plinth', { width: w + 0.06, height: 1.6, depth: dd + 0.06 }, K.scene); b.parent = root; b.position.y = -0.79; b.material = d.plinth === 'snow' ? K.mats.SNOW : K.mats.stone2; }
-  const meshes = bake(root);
+  const meshes = bake(root, d.plinth ? sd || 1 : 0);
   if (ghost) { root.getChildMeshes(false).forEach((m) => { m.material = K.mats.GHOST; m.isPickable = false; }); return root; }
   meshes.forEach((m) => { if (m.material === K.mats.POOL) { K.glow && K.glow.addExcludedMesh(m); return; } if (m.material.alpha < 1 || m.material === K.mats.CAP) { m.receiveShadows = true; return; } caster(m); });
   root.getChildMeshes(false).forEach((m) => { m.isPickable = false; if (!m.receiveShadows) m.receiveShadows = true; });
@@ -268,20 +268,28 @@ function smokeAt(pos) {
   ps.addColorGradient(0, new Color4(0.75, 0.78, 0.85, 0)); ps.addColorGradient(0.15, new Color4(0.75, 0.78, 0.85, 0.3)); ps.addColorGradient(1, new Color4(0.7, 0.74, 0.8, 0));
   ps.blendMode = ParticleSystem.BLENDMODE_STANDARD; ps.gravity = V(0.08, 0, 0); ps.updateSpeed = 0.02; ps.preWarmCycles = 80; ps.start(); return ps;
 }
-function moveSmoke(it) { if (!it.smoke) return; it.root.computeWorldMatrix(true); it.smoke.forEach((ps, i) => { ps.emitter = Vector3.TransformCoordinates(it.root.metadata.smoke[i], it.root.getWorldMatrix()); }); }
+function sparksAt(pos) {
+  const ps = new ParticleSystem('sparks', 30, K.scene); ps.particleTexture = glowTex(); ps.emitter = pos.clone(); ps.minEmitBox = V(-0.06, 0, -0.06); ps.maxEmitBox = V(0.06, 0, 0.06);
+  ps.direction1 = V(-0.2, 1, -0.2); ps.direction2 = V(0.2, 1.4, 0.2); ps.minEmitPower = 0.4; ps.maxEmitPower = 0.9; ps.minLifeTime = 0.6; ps.maxLifeTime = 1.4; ps.emitRate = 9;
+  ps.minSize = 0.03; ps.maxSize = 0.06; ps.color1 = new Color4(1, 0.7, 0.25, 1); ps.color2 = new Color4(1, 0.45, 0.1, 1); ps.colorDead = new Color4(0.6, 0.1, 0, 0);
+  ps.blendMode = ParticleSystem.BLENDMODE_ADD; ps.gravity = V(0, -0.3, 0); ps.updateSpeed = 0.02; ps.start(); return ps;
+}
+function moveSmoke(it) { it.root.computeWorldMatrix(true); const wm = it.root.getWorldMatrix(); (it.smoke || []).forEach((ps, i) => { ps.emitter = Vector3.TransformCoordinates(it.root.metadata.smoke[i], wm); }); (it.sparks || []).forEach((ps, i) => { ps.emitter = Vector3.TransformCoordinates(it.root.metadata.sparks[i], wm); }); }
 export function place(t, x, z, rot, sd, anim) {
   const d = DEF[t]; if (!d || d.tool) return null; if (sd == null) sd = (Math.random() * 1e9) | 0; if (rot == null) rot = autoRot(t, x, z, sd);
   const root = makeModel(t, sd);
   root.rotation.y = rot; root.position.set(x, seatY(t, x, z, rot), z);
   const it = { id: ++W.uid, type: t, x, z, rot, sd, root, born: anim ? W.now : -9 };
   if (anim) root.scaling.setAll(0.01);
-  if (root.metadata.smoke.length) { it.smoke = root.metadata.smoke.map(() => smokeAt(V())); moveSmoke(it); }
+  if (root.metadata.smoke.length) it.smoke = root.metadata.smoke.map(() => smokeAt(V()));
+  if (root.metadata.sparks) it.sparks = root.metadata.sparks.map(() => sparksAt(V()));
+  moveSmoke(it);
   W.items.push(it); W.shadowDirty = true;
-  if (!W.loading) { makeWalk(it); if (graded(t)) regrade(); if (it.walk || graded(t)) { rebuildLines(); buildGraph(); syncSleighs(); } neighbours(x, z, d.r + 6).forEach(decorate); }
+  if (!W.loading) { makeWalk(it); if (graded(t)) regrade(); if (it.walk || graded(t)) { rebuildLines(); buildGraph(); syncSleighs(); } neighbours(x, z, d.r + 6).forEach(decorate); if (!d.nat) refreshScatter(); }
   W.folk.forEach((f) => { if (f.free && Math.hypot(f.g.position.x - x, f.g.position.z - z) < d.r) { const p = freePoint(); if (p) { f.g.position.copyFrom(p); f.tgt = null; } } });
   return it;
 }
-export function removeItem(it, anim) { W.items = W.items.filter((i) => i !== it); W.shadowDirty = true; const hadWalk = !!it.walk; dropWalk(it); if (!W.loading && (hadWalk || graded(it.type))) { if (graded(it.type)) regrade(); rebuildLines(); buildGraph(); } if (!W.loading) neighbours(it.x, it.z, DEF[it.type].r + 6).forEach(decorate); (it.smoke || []).forEach((ps) => { ps.stop(); setTimeout(() => ps.dispose(), 5000); }); if (anim) { it.dying = W.now; W.dying.push(it); } else it.root.dispose(); }
+export function removeItem(it, anim) { W.items = W.items.filter((i) => i !== it); W.shadowDirty = true; const hadWalk = !!it.walk; dropWalk(it); if (!W.loading && (hadWalk || graded(it.type))) { if (graded(it.type)) regrade(); rebuildLines(); buildGraph(); } if (!W.loading) { neighbours(it.x, it.z, DEF[it.type].r + 6).forEach(decorate); refreshScatter(); } [...(it.smoke || []), ...(it.sparks || [])].forEach((ps) => { ps.stop(); setTimeout(() => ps.dispose(), 5000); }); if (anim) { it.dying = W.now; W.dying.push(it); } else it.root.dispose(); }
 W.dying = [];
 export const itemData = (i) => [i.type, +i.x.toFixed(2), +i.z.toFixed(2), +i.rot.toFixed(3), i.sd];
 export function plantGrove(cx, cz, seed, anim) {
@@ -342,7 +350,7 @@ export function load(data, anim) {
   (data.roads || []).forEach(([k, p]) => addRoad(k, p));
   (data.items || []).forEach((d) => place(...d, anim)); (data.groves || []).forEach(([x, z, s]) => plantGrove(x, z, s));
   W.items.forEach(makeWalk); regrade(); rebuildLines(); buildGraph(); syncSleighs();
-  W.loading = false; W.items.forEach(decorate); W.shadowDirty = true;
+  W.loading = false; W.items.forEach(decorate); refreshScatter(); W.shadowDirty = true;
 }
 export const DEFAULT = {
   strokes: [[-20, -14, 1], [-20, -14, 1], [-23, -17, 1], [18, 14, 1], [18, 14, 1], [22, -17, 1], [24, -20, 1], [-9, 20, 1], [9, -22, 1], [9, -22, 1], [-25, 12, 1], [25, 10, 1]],
@@ -355,3 +363,49 @@ export const DEFAULT = {
     ['bare', -13.5, 8.4], ['bare', 15, -5], ['bare', -17, -5.6], ['birch', -10.5, 10.5], ['birch', 20.5, 11], ['bare', 10, 12.5], ['birch', -4, -13]].map(([t, x, z]) => [t, x, z, null, (x * 997 + z * 131) | 0]),
   groves: [[-20, -14, 11], [18, 14, 12], [-24, 15, 13], [22, -17, 14], [-9, 20, 15], [9, -22, 16], [-26, -3, 17], [25, -1, 18], [0, 24, 19], [-15, -20, 20]],
 };
+
+// ---------- winter ground cover: dry grass, holly, frosted shrubs ----------
+let scatter = null;
+function scatterTemplates() {
+  const sc = K.scene, mk = (parts) => { const m = Mesh.MergeMeshes(parts, true, true); m.material = K.mats.VC; m.isPickable = false; m.receiveShadows = true; return m; };
+  const r = rng(5), tuft = [], holly = [], shrub = [];
+  for (let i = 0; i < 7; i++) { const b = MeshBuilder.CreateCylinder('b', { diameterTop: 0, diameterBottom: 0.025, height: 0.16 + r() * 0.16, tessellation: 3 }, sc); b.position.set((r() - 0.5) * 0.12, 0.09, (r() - 0.5) * 0.12); b.rotation.set((r() - 0.5) * 0.6, r() * 3, (r() - 0.5) * 0.6); tuft.push(colorize(b, ['#b59a6a', '#8a7a4e', '#a3925e', '#6f7a4a'][i % 4])); }
+  for (let i = 0; i < 4; i++) { const b = MeshBuilder.CreateSphere('h', { diameter: 0.14 + r() * 0.05, segments: 5 }, sc); b.position.set((r() - 0.5) * 0.14, 0.07, (r() - 0.5) * 0.14); b.scaling.y = 0.8; holly.push(colorize(b, '#1f4a2e')); }
+  for (let i = 0; i < 5; i++) { const b = MeshBuilder.CreateSphere('br', { diameter: 0.035, segments: 3 }, sc); b.position.set((r() - 0.5) * 0.16, 0.1 + r() * 0.05, (r() - 0.5) * 0.16); holly.push(colorize(b, '#c8323c')); }
+  const cap = MeshBuilder.CreateSphere('hc', { diameter: 0.2, segments: 5 }, sc); cap.position.y = 0.12; cap.scaling.y = 0.4; holly.push(colorize(cap, '#f4f7fb'));
+  for (let i = 0; i < 3; i++) { const b = MeshBuilder.CreateSphere('s', { diameter: 0.22 + r() * 0.08, segments: 5 }, sc); b.position.set((r() - 0.5) * 0.18, 0.1, (r() - 0.5) * 0.18); b.scaling.y = 0.75; shrub.push(colorize(b, '#7f9a86')); const c = MeshBuilder.CreateSphere('c', { diameter: 0.26, segments: 5 }, sc); c.position.set(b.position.x, 0.17, b.position.z); c.scaling.y = 0.4; shrub.push(colorize(c, '#f4f7fb')); }
+  const pts = [], q = rng(77);
+  for (let i = 0; i < 1500; i++) { const x = (q() - 0.5) * 2 * (LIM + 2), z = (q() - 0.5) * 2 * (LIM + 2), n = vnoise(x * 0.16 + 4, z * 0.16), k = q(); if (n < 0 && k < 0.8) continue; const t = k < 0.76 ? 0 : k < 0.84 ? 1 : 2; pts.push([x, z, t, q() * PI * 2, 0.7 + q() * 0.8]); }
+  return { meshes: [mk(tuft), mk(holly), mk(shrub)], pts };
+}
+export function refreshScatter() {
+  if (!scatter) scatter = scatterTemplates();
+  const blocked = new Set(), key = (x, z) => Math.round(x * 2) + ',' + Math.round(z * 2);
+  for (const rd of W.roads) { const R = halfW(rd.kind) + 0.25; for (const p of rd.s) for (let dx = -R; dx <= R; dx += 0.5) for (let dz = -R; dz <= R; dz += 0.5) if (dx * dx + dz * dz <= R * R) blocked.add(key(p.x + dx, p.z + dz)); }
+  const bufs = [[], [], []], m = new Matrix();
+  for (const [x, z, t, ro, sc] of scatter.pts) {
+    if (blocked.has(key(x, z))) continue;
+    if (W.items.some((it) => Math.abs(it.x - x) < 4 && Math.abs(it.z - z) < 4 && Math.hypot(it.x - x, it.z - z) < DEF[it.type].r * 0.9 + 0.25)) continue;
+    Matrix.ComposeToRef(new Vector3(sc, sc, sc), Quaternion.RotationAxis(Vector3.Up(), ro), new Vector3(x, hAt(x, z) - 0.02, z), m); bufs[t].push(...m.toArray());
+  }
+  scatter.meshes.forEach((mesh, i) => mesh.thinInstanceSetBuffer('matrix', new Float32Array(bufs[i]), 16));
+}
+
+// ---------- dogs out for a walk with their people ----------
+W.dogs = [];
+export function syncDogs() {
+  const want = Math.min(5, Math.floor(W.folk.length / 7));
+  while (W.dogs.length < want) { const r = rng((Math.random() * 1e9) | 0); W.dogs.push({ g: dog(r), owner: null, ph: r() * 9, side: r() < 0.5 ? -1 : 1 }); }
+  while (W.dogs.length > want) W.dogs.pop().g.dispose();
+}
+export function walkDogs(dt, t) {
+  for (const d of W.dogs) {
+    if (!d.owner || !W.folk.includes(d.owner)) { d.owner = W.folk[(Math.random() * W.folk.length) | 0]; if (!d.owner) continue; d.g.position.copyFrom(d.owner.g.position); }
+    const o = d.owner.g, a = o.rotation.y, tx = o.position.x - Math.sin(a) * 0.1 + Math.cos(a) * 0.32 * d.side, tz = o.position.z - Math.cos(a) * 0.1 - Math.sin(a) * 0.32 * d.side;
+    const dx = tx - d.g.position.x, dz = tz - d.g.position.z, L = Math.hypot(dx, dz), md = d.g.metadata;
+    if (L > 0.08) { const st = Math.min(L, Math.max(0.5, L * 2.2) * dt); d.g.position.x += (dx / L) * st; d.g.position.z += (dz / L) * st; let dr = Math.atan2(dx, dz) - d.g.rotation.y; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); d.g.rotation.y += dr * Math.min(1, dt * 8); md.legs.forEach((l, j) => (l.rotation.x = Math.sin(t * 16 + d.ph + (j % 2 ? PI : 0) + (j > 1 ? PI : 0)) * 0.6)); }
+    else md.legs.forEach((l) => (l.rotation.x *= 0.85));
+    md.tail.rotation.y = Math.sin(t * 12 + d.ph) * 0.5;
+    d.g.position.y = hAt(d.g.position.x, d.g.position.z) + (d.owner.free ? 0 : 0.08);
+  }
+}
