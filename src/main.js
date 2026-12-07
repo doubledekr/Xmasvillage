@@ -6,9 +6,10 @@ import { K, PI, V, initKit, tex, glowTex, rng } from './kit.js';
 import { templates, bird } from './models.js';
 import {
   W, DEF, GROUPS, LANE, LIM, halfW, makeTerrain, hAt, terrainChanged, ribbon, addRoad, dropRoad, nearestRoad, linesChanged,
-  autoRot, seatY, valid, lightSnap, syncDogs, walkDogs, makeModel, place, removeItem, itemData, plantGrove, spawn, popTarget, walk, serialize, save, loadSaved, load, DEFAULT,
+  autoRot, seatY, valid, why, pickSeed, lightSnap, syncDogs, walkDogs, makeModel, place, removeItem, itemData, plantGrove, spawn, popTarget, walk, serialize, save, loadSaved, load, DEFAULT,
   applyOp, inverseOf, newId, useStore, roadData,
 } from './world.js';
+import { genTown } from './town.js';
 import { T, initTogether, createCouple, joinCouple, resume, leave, send, cursor, pending, savedSession, errorText } from './together.js';
 
 const $ = (s) => document.querySelector(s);
@@ -87,7 +88,7 @@ function assignLights() {
 const mist = [];
 for (let i = 0; i < 4; i++) {
   const m = MeshBuilder.CreateGround('mist' + i, { width: 150, height: 150 }, scene); m.isPickable = false;
-  const mm = new StandardMaterial('mistm' + i, scene); mm.disableLighting = true; mm.emissiveColor = Color3.FromHexString('#b8c6e4'); mm.opacityTexture = K.mats.MIST.clone(); mm.opacityTexture.uScale = mm.opacityTexture.vScale = 5 + i; mm.alpha = 0.32 - i * 0.05; mm.backFaceCulling = false;
+  const mm = new StandardMaterial('mistm' + i, scene); mm.disableLighting = true; mm.emissiveColor = Color3.FromHexString(['#d9b994', '#c9b8b0', '#b8c6e4', '#aebedf'][i]); mm.opacityTexture = K.mats.MIST.clone(); mm.opacityTexture.uScale = mm.opacityTexture.vScale = 5 + i; mm.alpha = 0.32 - i * 0.05; mm.backFaceCulling = false;
   m.material = mm; m.alphaIndex = 5; glow.addExcludedMesh(m); mist.push(m);
 }
 function placeMist() { let lo = 1e9; for (let x = -24; x <= 24; x += 4) for (let z = -24; z <= 24; z += 4) lo = Math.min(lo, hAt(x, z)); mist.forEach((m, i) => (m.position.y = lo + 0.15 + i * 0.35)); }
@@ -98,9 +99,16 @@ const terrain = makeTerrain();
 const shadowMap = shadow.getShadowMap();
 
 // ---------- UI ----------
-let tool = 'stone', rotOff = 0, hover = null, armed = false, ghost = null, ghostType = null, draft = null, draftMeshes = [], touchMode = mobile, lastTap = 0;
-const chips = $('#chips');
-chips.innerHTML = GROUPS.map(([g, ks]) => (g ? `<span class="grp">${g}</span>` : '') + ks.map((k) => { const d = DEF[k], sw = k === 'erase' ? 'background:transparent;border:2px dashed #ff8a8a' : `background:${d.sw}`; return `<button class="chip" data-t="${k}"><span class="sw" style="${sw}"></span>${d.label}</button>`; }).join('')).join('');
+let tool = 'cottage', rotOff = 0, hover = null, armed = false, ghost = null, ghostType = null, draft = null, draftMeshes = [], touchMode = mobile, lastTap = 0;
+const chips = $('#chips'), tabs = $('#tabs');
+let tab = 0;
+tabs.innerHTML = GROUPS.map(([g], i) => `<button class="tab" role="tab" data-i="${i}" aria-selected="${i === 0}">${g}</button>`).join('');
+function showTab(i) {
+  tab = i; tabs.querySelectorAll('.tab').forEach((b, k) => b.setAttribute('aria-selected', k === i));
+  chips.innerHTML = GROUPS[i][1].map((k) => `<button class="chip" data-t="${k}" aria-pressed="${k === tool}"><span class="sw" style="background:${DEF[k].sw}"></span>${DEF[k].label}</button>`).join('');
+  chips.scrollLeft = 0;
+}
+tabs.onclick = (e) => { const b = e.target.closest('.tab'); if (!b) return; showTab(+b.dataset.i); const first = GROUPS[+b.dataset.i][1][0]; if (!GROUPS[+b.dataset.i][1].includes(tool)) setTool(first); };
 const isItem = (t) => !DEF[t].tool, isLine = (t) => !!DEF[t].line;
 const ring = MeshBuilder.CreateTorus('ring', { diameter: 2, thickness: 0.08, tessellation: 48 }, scene);
 const ringMat = new StandardMaterial('ringm', scene); ringMat.disableLighting = true; ringMat.emissiveColor = Color3.FromHexString('#ffcf7a'); ringMat.alpha = 0.85; ringMat.depthFunction = Engine.ALWAYS; ring.material = ringMat; ring.isPickable = false; ring.renderingGroupId = 1; ring.setEnabled(false); glow.addExcludedMesh(ring);
@@ -108,7 +116,7 @@ const ringMat = new StandardMaterial('ringm', scene); ringMat.disableLighting = 
 function setTool(t) {
   if (draft && t !== tool) finishDraft();
   tool = t; armed = false; rotOff = 0;
-  chips.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', c.dataset.t === t));
+  chips.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', c.dataset.t === t)); $('#erase').setAttribute('aria-pressed', t === 'erase');
   $('#rot').hidden = !isItem(t);
   if (ghost) ghost.dispose(); ghost = null; ghostType = null;
   if (isItem(t)) { ghost = makeModel(t, 5, true); ghostType = t; ghost.getChildMeshes(false).forEach((m) => glow.addExcludedMesh(m)); ghost.setEnabled(false); }
@@ -122,21 +130,21 @@ function refresh() {
   let { x, z } = hover, rad = 0.8, col = '#ffcf7a';
   if (isItem(tool) && ghost) {
     let rot = autoRot(tool, x, z, 7) + rotOff; const sn = tool === 'lights' && lightSnap(x, z); if (sn) { x = sn.x; z = sn.z; rot = sn.rot + rotOff; }
-    const ok = valid(tool, x, z);
+    const ok = valid(tool, x, z, rot);
     ghost.setEnabled(true); ghost.rotation.y = rot; ghost.position.set(x, seatY(tool, x, z, rot), z);
     K.mats.GHOST.emissiveColor = Color3.FromHexString(ok ? '#ffffff' : '#ff6b6b'); rad = DEF[tool].r; col = ok ? '#ffcf7a' : '#ff6b6b';
   } else if (isLine(tool)) {
     const s = snapPt(hover); x = s.x; z = s.z; rad = s.snap ? 0.7 : 0.45; col = s.snap ? '#ffcf7a' : '#ffffff';
     const pts = draft ? (touchMode ? draft.pts : [...draft.pts, [x, z]]) : [];
     if (pts.length > 1 && Math.hypot(pts.at(-1)[0] - pts.at(-2)[0], pts.at(-1)[1] - pts.at(-2)[1]) > 0.3) draftMeshes.push(ribbon(LANE(tool) ? tool : 'path', pts, K.mats.GHOSTLINE));
-  } else if (tool === 'grove') rad = 3.6; else if (tool === 'raise' || tool === 'lower') rad = 3.2; else if (tool === 'erase') col = '#ff6b6b';
+  } else if (tool === 'grove') rad = 3.8; else if (tool === 'raise' || tool === 'lower') rad = 3.2; else if (tool === 'erase') col = '#ff6b6b';
   ring.setEnabled(true); ring.position.set(x, hAt(x, z) + 0.15, z); ring.scaling.set(rad, 1, rad); ringMat.emissiveColor = Color3.FromHexString(col);
 }
 function hint(msg) {
   const h = $('#hint'), tap = touchMode ? 'Tap' : 'Click', d = DEF[tool];
-  h.textContent = msg || (isItem(tool) ? (touchMode ? (armed ? 'Tap again to place · Rotate to turn it' : 'Tap where it should go, then tap again') : 'Click to place · R turns it · it faces the nearest road')
-    : isLine(tool) ? (draft ? `${draft.pts.length} point${draft.pts.length === 1 ? '' : 's'} · keep going, then Done` : `${tap} along the way to draw a ${d.label.toLowerCase()} · ends snap to what's there`)
-    : tool === 'grove' ? `${tap} to plant a mixed stand of trees` : tool === 'raise' ? `${tap} to lift a gentle hill` : tool === 'lower' ? `${tap} to soften the ground` : `${tap} a piece or a line to remove it`);
+  h.textContent = msg || (isItem(tool) && d.nat ? `${tap} to plant it · right up to the woods` : isItem(tool) ? (touchMode ? (armed ? 'Tap again to place · Rotate to turn it' : 'Tap where it should go, then tap again') : 'Click to place · R turns it · it faces the nearest road')
+    : isLine(tool) ? (draft ? `${draft.pts.length} point${draft.pts.length === 1 ? '' : 's'} · keep going, then Done` : tool === 'stream' ? `${tap} along the way to run a stream · lanes that cross it get a stone bridge` : `${tap} along the way to draw a ${d.label.toLowerCase()} · ends snap to what's there`)
+    : tool === 'grove' ? `${tap} to plant a stand of evergreens` : tool === 'raise' ? `${tap} to lift a gentle hill` : tool === 'lower' ? `${tap} to soften the ground` : `${tap} a piece or a line to remove it`);
   h.style.opacity = 1; clearTimeout(hint.t); const keep = armed || draft; hint.t = setTimeout(() => (h.style.opacity = keep ? 1 : 0), keep ? 8000 : 4500);
 }
 function stat() { const b = W.items.filter((i) => DEF[i.type].pop).length; $('#stat').textContent = `${b} buildings · ${W.roads.filter((r) => LANE(r.kind) && !r.auto).length} lanes · ${W.folk.length} townsfolk`; }
@@ -157,7 +165,7 @@ function act(p) {
   const { x, z } = p;
   if (isLine(tool)) return addDraftPoint(p);
   if (tool === 'raise' || tool === 'lower') { if (Math.abs(x) > LIM + 3 || Math.abs(z) > LIM + 3) return; commit([{ t: 'stroke+', id: newId(), v: [r2(x), r2(z), tool === 'raise' ? 1 : -1] }]); return; }
-  if (tool === 'grove') { const ids = plantGrove(x, z, (Math.random() * 1e9) | 0, true, () => newId()); if (!ids.length) return hint('No room for trees there'); const ops = ids.map((id) => ({ t: 'item+', id, v: itemData(W.items.find((i) => i.id === id)) })); record(ops, ids.map((id) => ({ t: 'item-', id }))); return; }
+  if (tool === 'grove') { const ids = plantGrove(x, z, (Math.random() * 1e9) | 0, true, () => newId()); if (!ids.length) return hint(why('pine', x, z) || 'No room for trees there'); const ops = ids.map((id) => ({ t: 'item+', id, v: itemData(W.items.find((i) => i.id === id)) })); record(ops, ids.map((id) => ({ t: 'item-', id }))); return; }
   if (tool === 'erase') {
     let best = null, bd = 1e9; W.items.forEach((it) => { const d = Math.hypot(it.x - x, it.z - z) / (DEF[it.type].r + 0.3); if (d < 1 && d < bd) { bd = d; best = it; } });
     if (best) commit([{ t: 'item-', id: best.id }]);
@@ -165,8 +173,8 @@ function act(p) {
     return;
   }
   let rot = autoRot(tool, x, z, 7) + rotOff, px = x, pz = z; const sn = tool === 'lights' && lightSnap(x, z); if (sn) { px = sn.x; pz = sn.z; rot = sn.rot + rotOff; }
-  if (!valid(tool, px, pz)) return hint('Not enough room there');
-  commit([{ t: 'item+', id: newId(), v: [tool, r2(px), r2(pz), +rot.toFixed(3), (Math.random() * 1e9) | 0] }]); armed = false; hint();
+  const no = why(tool, px, pz, rot); if (no) return hint(no);
+  commit([{ t: 'item+', id: newId(), v: [tool, r2(px), r2(pz), +rot.toFixed(3), pickSeed(tool)] }]); armed = false; hint();
 }
 $('#undo').onclick = () => {
   if (draft) { draft.pts.pop(); if (!draft.pts.length) draft = null; draftUI(); refresh(); hint(); return; }
@@ -177,13 +185,15 @@ const rotate = () => { rotOff += PI / 8; refresh(); };
 $('#rot').onclick = rotate; $('#done').onclick = finishDraft; $('#cancel').onclick = cancelDraft;
 addEventListener('keydown', (e) => { if (e.key === 'r' || e.key === 'R') rotate(); if (e.key === 'Enter' && draft) finishDraft(); if (e.key === 'Escape' && draft) cancelDraft(); if ((e.metaKey || e.ctrlKey) && e.key === 'z') { e.preventDefault(); $('#undo').click(); } });
 $('#drift').onclick = (e) => { camera.useAutoRotationBehavior = !camera.useAutoRotationBehavior; if (camera.autoRotationBehavior) { camera.autoRotationBehavior.idleRotationSpeed = 0.08; camera.autoRotationBehavior.idleRotationWaitTime = 1500; camera.autoRotationBehavior.idleRotationSpinupTime = 2000; } e.currentTarget.setAttribute('aria-pressed', camera.useAutoRotationBehavior); };
-let clearArm = 0;
-$('#clear').onclick = (e) => {
-  const b = e.currentTarget;
-  if (!clearArm) { clearArm = setTimeout(() => { clearArm = 0; b.textContent = 'Clear'; b.classList.remove('warn'); }, 3000); b.textContent = 'Clear all?'; b.classList.add('warn'); return; }
-  clearTimeout(clearArm); clearArm = 0; b.textContent = 'Clear'; b.classList.remove('warn'); commit([{ t: 'clear' }]);
-};
+// a fresh start: a newly laid-out town, or bare snowy land
+const fresh = $('#fresh');
+$('#clear').onclick = () => { fresh.hidden = false; };
+$('#fresh-close').onclick = () => { fresh.hidden = true; };
+fresh.onclick = (e) => { if (e.target === fresh) fresh.hidden = true; };
+$('#fresh-town').onclick = () => { fresh.hidden = true; commit([{ t: 'load', v: genTown() }]); note('A new village, freshly laid out'); };
+$('#fresh-empty').onclick = () => { fresh.hidden = true; commit([{ t: 'clear' }]); };
 chips.onclick = (e) => { const c = e.target.closest('.chip'); if (c) setTool(c.dataset.t); };
+$('#erase').onclick = () => setTool(tool === 'erase' ? GROUPS[tab][1][0] : 'erase');
 
 // pointer input: taps place things, drags move the camera
 function groundAt(e) { const r = canvas.getBoundingClientRect(); const pk = scene.pick(e.clientX - r.left, e.clientY - r.top, (m) => m === terrain); return pk && pk.hit ? pk.pickedPoint.clone() : null; }
@@ -196,7 +206,7 @@ canvas.addEventListener('pointerup', (e) => {
   const p = groundAt(e); if (!p) return; cursor(p.x, p.z);
   if (e.pointerType === 'mouse') { if (isLine(tool) && draft && performance.now() - lastTap < 350) { lastTap = 0; finishDraft(); return; } lastTap = performance.now(); hover = p; act(p); return; }
   touchMode = true;
-  if (isItem(tool)) { if (armed && hover && Math.hypot(p.x - hover.x, p.z - hover.z) < 1.6) act(hover); else { hover = p; armed = true; refresh(); hint(); } } else { hover = p; act(p); }
+  if (isItem(tool) && !DEF[tool].nat) { if (armed && hover && Math.hypot(p.x - hover.x, p.z - hover.z) < 1.6) act(hover); else { hover = p; armed = true; refresh(); hint(); } } else { hover = p; act(p); refresh(); }
 });
 canvas.addEventListener('pointercancel', () => { pointers = Math.max(0, pointers - 1); down = null; });
 canvas.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { hover = null; refresh(); } });
@@ -251,6 +261,7 @@ function describe(ops) {
   if (o.t === 'road-') return 'took up a lane';
   if (o.t.startsWith('stroke')) return 'shaped the land';
   if (o.t === 'clear') return 'cleared the village';
+  if (o.t === 'load') return 'laid out a new village';
   return 'changed the village';
 }
 let noteT = 0;
@@ -313,7 +324,7 @@ function setupTogether() {
     onCatchUp(village) { if (canon(village) !== canon(serialize())) { load(village, false); placeMist(); save(); stat(); refresh(); } },
     onRemote(ops, name) { ops.forEach((o) => applyOp(o, true)); if (touchesLand(ops)) placeMist(); save(); stat(); refresh(); const d = describe(ops); if (d) note(`${name} ${d}`); },
     onCursor(p) { const mk = markerFor(p); mk.tx = p.x; mk.tz = p.z; mk.seen = time; },
-    onLeave() { useStore(null); const solo = loadSaved(); load(solo && solo.items ? solo : DEFAULT, false); W.undo = []; placeMist(); stat(); refresh(); },
+    onLeave() { useStore(null); const solo = loadSaved(); load(solo && solo.items ? solo : genTown(), false); W.undo = []; placeMist(); stat(); refresh(); },
     onStatus() { render(); const s = T.session, el = $('#tg-status'); if (!s) { el.textContent = ''; el.hidden = true; return; } el.hidden = false; el.textContent = pending() ? 'Saving…' : s.partner ? (T.partnerOnline ? `● Building with ${s.partner}` : `Shared with ${s.partner}`) : 'Shared village · waiting for your partner'; el.classList.toggle('live', !!(s.partner && T.partnerOnline)); },
     onMessage(t) { note(t); },
   });
@@ -358,14 +369,14 @@ scene.onBeforeRenderObservable.add(() => {
 const sess = savedSession();
 if (sess && sess.room) useStore(sess.room);
 const saved = loadSaved();
-load(saved && saved.items ? saved : sess && sess.room ? { items: {}, roads: {}, strokes: {} } : DEFAULT, false);
+load(saved && saved.items ? saved : sess && sess.room ? { items: {}, roads: {}, strokes: {} } : genTown(), false);
 if (!(saved && saved.items)) save();
 for (let i = 0; i < Math.min(popTarget(), 30); i++) spawn(true);
-setTool('stone'); stat(); placeMist();
+showTab(0); setTool('cottage'); stat(); placeMist();
 $('#load').remove();
 engine.runRenderLoop(() => scene.render());
 addEventListener('resize', () => engine.resize());
-window.__village = { scene, W, camera, T };
+window.__village = { scene, W, camera, T, genTown };
 setupTogether();
 
 // ---------- installable web app ----------

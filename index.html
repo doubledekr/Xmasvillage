@@ -29,7 +29,7 @@
         <button class="btn" id="tour" aria-pressed="false">Tour</button>
         <button class="btn" id="drift" aria-pressed="false">Drift</button>
         <button class="btn" id="undo">Undo</button>
-        <button class="btn" id="clear">Clear</button>
+        <button class="btn" id="clear">Start over</button>
       </div>
     </header>
     <div id="hint"></div>
@@ -61,13 +61,26 @@
         <p id="tg-msg" role="status"></p>
       </div>
     </div>
-    <nav class="tray" aria-label="Village pieces">
-      <div class="tools">
-        <button class="btn" id="rot" title="Rotate (R)">Rotate</button>
-        <button class="btn go" id="done" hidden>Done</button>
-        <button class="btn" id="cancel" hidden>Cancel</button>
+    <div id="fresh" class="sheet" hidden>
+      <div class="card" role="dialog" aria-labelledby="fresh-title">
+        <button class="x" id="fresh-close" aria-label="Close">×</button>
+        <h2 id="fresh-title">Start over</h2>
+        <p>Begin again with a newly laid-out village (every one is different), or with bare snowy land to build from scratch. Undo brings this one back.</p>
+        <button class="btn go wide" id="fresh-town">A new village</button>
+        <button class="btn wide" id="fresh-empty">Empty land</button>
       </div>
-      <div class="chips" id="chips"></div>
+    </div>
+    <nav class="tray" aria-label="Village pieces">
+      <div class="tabs" id="tabs" role="tablist" aria-label="Kinds of pieces"></div>
+      <div class="row">
+        <div class="tools">
+          <button class="btn" id="rot" title="Rotate (R)">Rotate</button>
+          <button class="btn go" id="done" hidden>Done</button>
+          <button class="btn" id="cancel" hidden>Cancel</button>
+        </div>
+        <div class="chips" id="chips"></div>
+        <button class="btn erase" id="erase" aria-pressed="false">Remove</button>
+      </div>
     </nav>
   </div>
   <script type="module" src="./src/main.js"></script>

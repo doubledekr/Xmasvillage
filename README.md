@@ -6,11 +6,15 @@ Lay out a snowy village on rolling hills: draw cobbled roads, footpaths, fences 
 
 ## Playing
 
-- **Place a piece:** pick it from the tray, then tap the ground to preview and tap again to place (one click on desktop). Buildings turn to face the nearest road; **Rotate** (or `R`) turns them further.
-- **Draw a lane, fence or wall:** tap points along the way, then **Done** (double-click or `Enter` on desktop). Ends snap onto lanes that are already there.
+- **Every new village is different:** the first launch (and **Start over → A new village**) lays out a fresh town: lanes over the hills, a square with the town tree, shops near the middle, homes further out, lamps, lights and bunting, sometimes a stream, and woods around the edge. **Empty land** starts from bare snow.
+- **The tray** is sorted into tabs: Homes, Shops, Town square, Street life, Lanes & water, Nature & land. **Remove** sits on its own at the end.
+- **Place a piece:** pick it, then tap the ground to preview and tap again to place (one click on desktop). Trees plant with a single tap, right up to the edge of the woods. Buildings turn to face the nearest road; **Rotate** (or `R`) turns them further. If a spot won't work, the hint says why.
+- **No two buildings alike:** each new cottage, shop or inn gets its own walls, roof, trim, height, windows and extras (dormers, bays, porches, upper floors, hanging signs, names), chosen to look least like the ones already in town.
+- **Building close:** buildings can stand shoulder to shoulder. Neighbours share one level like a terrace, get a garden wall, picket fence or hedge between them with snow drifted into the gap, and houses facing each other across a lane sometimes string lights or bunting between them.
+- **Draw a lane, fence, wall or stream:** tap points along the way, then **Done** (double-click or `Enter` on desktop). Ends snap onto lanes that are already there. Where a road or path crosses a stream it gets a stone bridge.
 - **Shape the land:** Raise land / Lower land.
 - **Look around:** drag to orbit, pinch or scroll to zoom, two fingers (or right-drag) to pan. **Drift** slowly circles the camera. **Tour** glides between favourite spots like a postcard slideshow; tap anywhere to stop.
-- Buildings get a stone walkway from the front door to the nearest road or path, plus details that suit them: bushes, woodpiles, sleds and mailboxes at homes; planters, barrels, crates and sandwich boards at shops; benches and lamps at the town hall and bandstand.
+- Buildings get a stone walkway from the front door to the nearest road or path, plus details that suit them: bushes, woodpiles, sleds, mailboxes, snowmen (each one different), shovelled heaps, wheelbarrows, bird feeders and wooden reindeer at homes; planters, potted trees, barrels, crates and sandwich boards at shops; benches and lamps at the town hall and bandstand. These rearrange themselves as neighbours are built or removed.
 - **String lights** snap to the middle of a road or path and turn to span it.
 - The ground levels itself under buildings and eases lanes into gentle grades, so everything is walkable.
 - Life around town: dogs out walking with their people, birds lifting off the rooftops, sparks from the chestnut brazier, flickering lanterns and mist settling in the low ground.
@@ -52,7 +56,8 @@ In the repository settings, **Pages → Build and deployment → Source** must b
 | File | What it holds |
 | --- | --- |
 | `src/main.js` | Engine, camera, moonlight and shadows, glow and post-processing, sky, snowfall, tray and input |
-| `src/world.js` | Terrain heights, lanes and walk graph, placing pieces, townsfolk and sleighs, chimney smoke, saving, the starting village |
-| `src/models.js` | Procedural models: every building, square piece, tree, person and the sleigh |
+| `src/world.js` | Terrain heights, lanes, streams and walk graph, footprints, placing pieces, neighbour details, townsfolk and sleighs, chimney smoke, saving |
+| `src/town.js` | Lays out a new starting village from a random seed |
+| `src/models.js` | Procedural models: every building (with its per-seed style), square piece, tree, snowman, person and the sleigh |
 | `src/kit.js` | Noise, painted canvas textures, materials, mesh helpers and `bake()` (merges each piece's meshes by material) |
 | `src/bjs.js` | Babylon.js imports in one place (deep paths keep the download small) |

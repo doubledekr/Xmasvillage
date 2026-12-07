@@ -51,7 +51,9 @@ const draws = {
     for (let row = 0; row < 8; row++) { let X = -r() * 30; while (X < w) { const sw = 26 + r() * 40; x.fillStyle = jit(base, 0.5, r); rr(x, X + 2, row * 32 + 2, sw - 4, 28, 7); X += sw; } }
     speck(x, w, h, 900, 'rgba(0,0,0,.12)', r);
   },
-  brick: () => (x, w, h) => { const r = rng(11); x.fillStyle = '#c9b8a6'; x.fillRect(0, 0, w, h); for (let row = 0; row < 16; row++) for (let i = -1; i < 7; i++) { x.fillStyle = jit('#8e3b2b', 0.35, r); x.fillRect(i * 42 + (row % 2 ? 21 : 0) + 2, row * 16 + 2, 38, 12); } },
+  brick: (base = '#8e3b2b', mortar = '#c9b8a6') => (x, w, h) => { const r = rng(11 + base.charCodeAt(3)); x.fillStyle = mortar; x.fillRect(0, 0, w, h); for (let row = 0; row < 16; row++) for (let i = -1; i < 7; i++) { x.fillStyle = jit(base, 0.35, r); x.fillRect(i * 42 + (row % 2 ? 21 : 0) + 2, row * 16 + 2, 38, 12); } },
+  // vertical boards with battens, for barns and back extensions
+  boards: (base) => (x, w, h) => { const r = rng(base.charCodeAt(2) * 5); for (let i = 0; i < 8; i++) { x.fillStyle = jit(base, 0.25, r); x.fillRect(i * 32, 0, 32, h); } x.fillStyle = 'rgba(0,0,0,.35)'; for (let i = 0; i < 8; i++) x.fillRect(i * 32 + 13, 0, 6, h); speck(x, w, h, 1500, 'rgba(40,25,15,.2)', r); },
   stucco: (base) => (x, w, h) => { const r = rng(base.charCodeAt(4) * 7); x.fillStyle = base; x.fillRect(0, 0, w, h); speck(x, w, h, 2500, 'rgba(90,60,30,.18)', r); speck(x, w, h, 900, 'rgba(255,255,255,.25)', r); },
   timber: () => (x, w, h) => {
     const r = rng(5); x.fillStyle = '#d9bf8f'; x.fillRect(0, 0, w, h); speck(x, w, h, 2500, 'rgba(110,70,30,.2)', r); x.strokeStyle = '#2b2420'; x.lineWidth = 14; x.strokeRect(7, 7, w - 14, h - 14);
@@ -129,6 +131,16 @@ export function initKit(scene) {
   S.gable = texMat('gableT', tex(256, 256, draws.gable(), { wrap: false }));
   const roofs = { green: '#566f4c', brown: '#5e4637', slate: '#6c7480', red: '#7a3b33' };
   S.roof = {}; for (const [k, v] of Object.entries(roofs)) S.roof[k] = texMat('roof' + k, tex(256, 256, draws.shingle(v), { ang: PI / 2 }));
+  // per-building variety: each new building draws its walls, roof and trim from these
+  S.VAR = {
+    stucco: ['#d8c3a0', '#e8dcc0', '#c9cfc4', '#e3c9a8', '#d9b48a', '#c7d3d9', '#e6d7c7', '#cdb8a8', '#b8c4a6', '#eae3d2'].map((c, i) => texMat('stv' + i, tex(256, 256, draws.stucco(c)))),
+    brick: [['#8e3b2b', '#c9b8a6'], ['#6e3424', '#b8a898'], ['#a0523a', '#d2c4b2'], ['#5b3a33', '#a89c90'], ['#9a6a4a', '#d6cab8']].map(([b, m], i) => texMat('brv' + i, tex(256, 256, draws.brick(b, m)))),
+    stone: [['#b9a98c', '#d9d2c2'], ['#a8a49a', '#d2cfc6'], ['#c4b49a', '#e2dace'], ['#9a9286', '#c8c2b6']].map(([b, m], i) => texMat('snv' + i, tex(256, 256, draws.stone(b, m)))),
+    boards: ['#5a3f2c', '#6b4a33', '#7a3b33', '#3f4f45'].map((c, i) => texMat('bdv' + i, tex(256, 256, draws.boards(c)))),
+    roof: ['#566f4c', '#5e4637', '#6c7480', '#7a3b33', '#4a4f5a', '#6e5a48', '#3f5a52', '#8a5a3a'].map((c, i) => texMat('rfv' + i, tex(256, 256, draws.shingle(c), { ang: PI / 2 }))),
+    hip: ['#566f4c', '#5e4637', '#6c7480', '#7a3b33', '#4a4f5a', '#6e5a48', '#3f5a52', '#8a5a3a'].map((c, i) => { const t = tex(256, 256, draws.shingle(c)); t.uScale = 6; t.vScale = 3; return texMat('hpv' + i, t); }),
+    trim: ['#4a3426', '#2f4a3a', '#5a2a2e', '#23324d', '#3a2a20', '#e8e2d6', '#6b5a3a'].map((c) => M(c)),
+  };
   const hip1 = tex(256, 256, draws.shingle('#5e4637')); hip1.uScale = 6; hip1.vScale = 3; S.hip = texMat('hip', hip1);
   const hip2 = tex(256, 256, draws.shingle('#6c7480')); hip2.uScale = 8; hip2.vScale = 3; S.hip2 = texMat('hip2', hip2);
   S.WIN = texMat('win', tex(64, 64, draws.pane(0), { wrap: false }), { emissive: 0.95 });
