@@ -29,7 +29,7 @@
         <button class="btn" id="tour" aria-pressed="false">Tour</button>
         <button class="btn" id="drift" aria-pressed="false">Drift</button>
         <button class="btn" id="undo">Undo</button>
-        <button class="btn" id="clear">Start over</button>
+        <button class="btn" id="villages-open">Villages</button>
       </div>
     </header>
     <div id="hint"></div>
@@ -61,13 +61,20 @@
         <p id="tg-msg" role="status"></p>
       </div>
     </div>
-    <div id="fresh" class="sheet" hidden>
-      <div class="card" role="dialog" aria-labelledby="fresh-title">
-        <button class="x" id="fresh-close" aria-label="Close">×</button>
-        <h2 id="fresh-title">Start over</h2>
-        <p>Begin again with a newly laid-out village (every one is different), or with bare snowy land to build from scratch. Undo brings this one back.</p>
-        <button class="btn go wide" id="fresh-town">A new village</button>
-        <button class="btn wide" id="fresh-empty">Empty land</button>
+    <div id="villages" class="sheet" hidden>
+      <div class="card" role="dialog" aria-labelledby="vl-title">
+        <button class="x" id="vl-close" aria-label="Close">×</button>
+        <h2 id="vl-title">Villages</h2>
+        <label for="vl-name">This village's name</label>
+        <input id="vl-name" maxlength="40" autocomplete="off">
+        <div id="vl-list" class="vlist"></div>
+        <h3>Start a new village</h3>
+        <div class="seg" role="group" aria-label="What it starts as"><button class="btn" data-kind-new="town">A new town</button><button class="btn" data-kind-new="empty">Empty land</button></div>
+        <div class="seg" id="vl-where" role="group" aria-label="Where it's kept"><button class="btn" data-where="phone">On this phone</button><button class="btn" data-where="shared" id="vl-where-shared">Shared</button></div>
+        <button class="btn go wide" id="vl-new">Start it</button>
+        <button class="btn wide" id="vl-copy" hidden>Share a copy</button>
+        <button class="btn wide quiet" id="vl-delete">Delete this village</button>
+        <p id="vl-msg" class="msg" role="status"></p>
       </div>
     </div>
     <nav class="tray" aria-label="Village pieces">

@@ -6,9 +6,10 @@ Lay out a snowy village on rolling hills: draw cobbled roads, footpaths, fences 
 
 ## Playing
 
-- **Every new village is different:** the first launch (and **Start over → A new village**) lays out a fresh town: lanes over the hills, a square with the town tree, shops near the middle, homes further out, lamps, lights and bunting, sometimes a stream, and woods around the edge. **Empty land** starts from bare snow.
+- **Every new village is different:** the first launch (and **Villages → A new town**) lays out a fresh town: lanes over the hills, a square with the town tree, shops near the middle, homes further out, lamps, lights and bunting, sometimes a stream, and woods around the edge. **Empty land** starts from bare snow.
+- **Villages:** keep as many villages as you like. **Villages** lists the ones on this phone and, when you build together, the ones you share. Open any of them, rename the one you're in, start a new one on this phone or shared, share a copy of a private village with your partner (or keep a private copy of a shared one), and delete the ones you're done with.
 - **The tray** is sorted into tabs: Homes, Shops, Town square, Street life, Lanes & water, Nature & land. **Remove** sits on its own at the end.
-- **Place a piece:** pick it, then tap the ground to preview and tap again to place (one click on desktop). Trees plant with a single tap, right up to the edge of the woods. Buildings turn to face the nearest road; **Rotate** (or `R`) turns them further. If a spot won't work, the hint says why.
+- **Place a piece:** pick it, then tap the ground to preview and tap again to place (one click on desktop). Trees plant with a single tap, right up to the edge of the woods. Buildings, street pieces and lanes clear any trees in their way (Undo puts them back). Buildings turn to face the nearest road; **Rotate** (or `R`) turns them further. If a spot won't work, the hint says why.
 - **No two buildings alike:** each new cottage, shop or inn gets its own walls, roof, trim, height, windows and extras (dormers, bays, porches, upper floors, hanging signs, names), chosen to look least like the ones already in town.
 - **Building close:** buildings can stand shoulder to shoulder. Neighbours share one level like a terrace, get a garden wall, picket fence or hedge between them with snow drifted into the gap, and houses facing each other across a lane sometimes string lights or bunting between them.
 - **Draw a lane, fence, wall or stream:** tap points along the way, then **Done** (double-click or `Enter` on desktop). Ends snap onto lanes that are already there. Where a road or path crosses a stream it gets a stone bridge.
@@ -24,13 +25,13 @@ Lay out a snowy village on rolling hills: draw cobbled roads, footpaths, fences 
 
 Tap **Together** to share one village with your partner.
 
-- **Start our village:** enter your name; you get an 8-character couple code and an invite link. The shared village starts as a copy of the one on your screen.
+- **Start our village:** enter your name; you get an 8-character couple code and an invite link. Your first shared village starts as a copy of the one on your screen. After that, **Villages** can start more shared villages, and each of you can still keep villages of your own on your phone.
 - **Join:** your partner opens the invite link (or taps Together → Join and types the code) and adds their name. A couple is two people; a third person can't join.
 - You see each other's pieces appear as they're placed, a ring with their name where they're working, and a note like "Kelsey placed a tea shoppe".
 - Every step is saved online as it happens, so the village is there whenever either of you comes back. On a new phone, join with the same code and the same name to sign back in.
-- **Sign out on this phone** returns to your own village; the shared one stays saved.
+- **Sign out on this phone** returns to your own villages; the shared ones stay saved.
 
-The shared villages live in Supabase (tables `xv_couples`, `xv_members`, `xv_villages`), reached only through the `xv_couple_create`, `xv_couple_join`, `xv_me` and `xv_op` functions. Each member's phone holds a private token; live updates use a Supabase Realtime channel per village.
+The shared villages live in Supabase (tables `xv_couples`, `xv_members`, `xv_villages`), reached only through the `xv_couple_create`, `xv_couple_join`, `xv_me`, `xv_op`, `xv_village_new`, `xv_village_rename` and `xv_village_delete` functions. Villages kept on a phone live in its local storage (`xv-lib` lists them). Each member's phone holds a private token; live updates use a Supabase Realtime channel per village.
 
 ## Installing as an app
 

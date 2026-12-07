@@ -6,11 +6,11 @@ import { K, PI, V, initKit, tex, glowTex, rng } from './kit.js';
 import { templates, bird } from './models.js';
 import {
   W, DEF, GROUPS, LANE, LIM, halfW, makeTerrain, hAt, terrainChanged, ribbon, addRoad, dropRoad, nearestRoad, linesChanged,
-  autoRot, seatY, valid, why, pickSeed, lightSnap, syncDogs, walkDogs, makeModel, place, removeItem, itemData, plantGrove, spawn, popTarget, walk, serialize, save, loadSaved, load, DEFAULT,
-  applyOp, inverseOf, newId, useStore, roadData,
+  autoRot, seatY, valid, why, pickSeed, natureUnder, natureOnLine, lightSnap, syncDogs, walkDogs, makeModel, place, removeItem, itemData, plantGrove, spawn, popTarget, walk, serialize, save, load,
+  applyOp, inverseOf, newId, useStore, readStore, localKey, sharedKey,
 } from './world.js';
 import { genTown } from './town.js';
-import { T, initTogether, createCouple, joinCouple, resume, leave, send, cursor, pending, savedSession, errorText } from './together.js';
+import { T, initTogether, createCouple, joinCouple, resume, leave, send, cursor, pending, savedSession, errorText, openShared, newShared, renameShared, deleteShared, closeShared, refreshList } from './together.js';
 
 const $ = (s) => document.querySelector(s);
 const canvas = $('#c');
@@ -147,7 +147,7 @@ function hint(msg) {
     : tool === 'grove' ? `${tap} to plant a stand of evergreens` : tool === 'raise' ? `${tap} to lift a gentle hill` : tool === 'lower' ? `${tap} to soften the ground` : `${tap} a piece or a line to remove it`);
   h.style.opacity = 1; clearTimeout(hint.t); const keep = armed || draft; hint.t = setTimeout(() => (h.style.opacity = keep ? 1 : 0), keep ? 8000 : 4500);
 }
-function stat() { const b = W.items.filter((i) => DEF[i.type].pop).length; $('#stat').textContent = `${b} buildings · ${W.roads.filter((r) => LANE(r.kind) && !r.auto).length} lanes · ${W.folk.length} townsfolk`; }
+function stat() { const b = W.items.filter((i) => DEF[i.type].pop).length; $('#stat').textContent = `${villageName()} · ${b} buildings · ${W.roads.filter((r) => LANE(r.kind) && !r.auto).length} lanes · ${W.folk.length} townsfolk`; }
 function draftUI() { $('#done').hidden = $('#cancel').hidden = !draft; }
 function addDraftPoint(p) {
   const s = snapPt(p); if (!draft) draft = { kind: tool, pts: [] }; const last = draft.pts.at(-1);
@@ -156,10 +156,10 @@ function addDraftPoint(p) {
 }
 // every change is a step: apply it here, remember how to undo it, and share it with a partner
 const touchesLand = (ops) => ops.some((o) => /^stroke|^clear|^load/.test(o.t));
-function record(ops, inverse, keepUndo = true) { if (keepUndo && inverse.length) { W.undo.push(inverse); if (W.undo.length > 60) W.undo.shift(); } if (touchesLand(ops)) placeMist(); save(); stat(); refresh(); send(ops); }
+function record(ops, inverse, keepUndo = true) { if (keepUndo && inverse.length) { W.undo.push(inverse); if (W.undo.length > 60) W.undo.shift(); } if (touchesLand(ops)) placeMist(); save(); touchLocal(); stat(); refresh(); send(ops); }
 function commit(ops, keepUndo = true) { const inverse = ops.map(inverseOf).filter(Boolean).reverse(); ops.forEach((o) => applyOp(o, true)); record(ops, inverse, keepUndo); }
 const r2 = (v) => +v.toFixed(2);
-function finishDraft() { if (draft && draft.pts.length >= 2) commit([{ t: 'road+', id: newId(), v: [draft.kind, draft.pts.map((p) => [r2(p[0]), r2(p[1])])] }]); draft = null; draftUI(); refresh(); stat(); hint(); }
+function finishDraft() { if (draft && draft.pts.length >= 2) { const pts = draft.pts.map((p) => [r2(p[0]), r2(p[1])]); commit([...natureOnLine(draft.kind, pts).map((it) => ({ t: 'item-', id: it.id })), { t: 'road+', id: newId(), v: [draft.kind, pts] }]); } draft = null; draftUI(); refresh(); stat(); hint(); }
 function cancelDraft() { draft = null; draftUI(); refresh(); hint(); }
 function act(p) {
   const { x, z } = p;
@@ -174,7 +174,7 @@ function act(p) {
   }
   let rot = autoRot(tool, x, z, 7) + rotOff, px = x, pz = z; const sn = tool === 'lights' && lightSnap(x, z); if (sn) { px = sn.x; pz = sn.z; rot = sn.rot + rotOff; }
   const no = why(tool, px, pz, rot); if (no) return hint(no);
-  commit([{ t: 'item+', id: newId(), v: [tool, r2(px), r2(pz), +rot.toFixed(3), pickSeed(tool)] }]); armed = false; hint();
+  commit([...natureUnder(tool, px, pz, rot).map((it) => ({ t: 'item-', id: it.id })), { t: 'item+', id: newId(), v: [tool, r2(px), r2(pz), +rot.toFixed(3), pickSeed(tool)] }]); armed = false; hint();
 }
 $('#undo').onclick = () => {
   if (draft) { draft.pts.pop(); if (!draft.pts.length) draft = null; draftUI(); refresh(); hint(); return; }
@@ -185,13 +185,88 @@ const rotate = () => { rotOff += PI / 8; refresh(); };
 $('#rot').onclick = rotate; $('#done').onclick = finishDraft; $('#cancel').onclick = cancelDraft;
 addEventListener('keydown', (e) => { if (e.key === 'r' || e.key === 'R') rotate(); if (e.key === 'Enter' && draft) finishDraft(); if (e.key === 'Escape' && draft) cancelDraft(); if ((e.metaKey || e.ctrlKey) && e.key === 'z') { e.preventDefault(); $('#undo').click(); } });
 $('#drift').onclick = (e) => { camera.useAutoRotationBehavior = !camera.useAutoRotationBehavior; if (camera.autoRotationBehavior) { camera.autoRotationBehavior.idleRotationSpeed = 0.08; camera.autoRotationBehavior.idleRotationWaitTime = 1500; camera.autoRotationBehavior.idleRotationSpinupTime = 2000; } e.currentTarget.setAttribute('aria-pressed', camera.useAutoRotationBehavior); };
-// a fresh start: a newly laid-out town, or bare snowy land
-const fresh = $('#fresh');
-$('#clear').onclick = () => { fresh.hidden = false; };
-$('#fresh-close').onclick = () => { fresh.hidden = true; };
-fresh.onclick = (e) => { if (e.target === fresh) fresh.hidden = true; };
-$('#fresh-town').onclick = () => { fresh.hidden = true; commit([{ t: 'load', v: genTown() }]); note('A new village, freshly laid out'); };
-$('#fresh-empty').onclick = () => { fresh.hidden = true; commit([{ t: 'clear' }]); };
+// ---------- villages: several kept on this phone, and shared ones when building together ----------
+const NAMES = ['Holly Hollow', 'Snowberry', 'Pinecrest', 'Frostfield', 'Candlewick', 'Evergreen Vale', 'Wintergate', 'Mistletoe Lane', 'Starfall', 'Juniper Glen', 'Hearthstone', 'Sleighbell Hill', 'Little Bramble', 'Fernwick', 'Lanternbrook', 'Cocoa Corner', 'Wrenfield', 'Hollyhock Green'];
+const niceName = () => NAMES[(Math.random() * NAMES.length) | 0];
+const EMPTY = () => ({ items: {}, roads: {}, strokes: {} });
+let lib = (() => {
+  let l = null; try { l = JSON.parse(localStorage.getItem('xv-lib')); } catch (e) { /* private mode */ }
+  if (l && Array.isArray(l.local)) return l;
+  l = { local: [], cur: null }; const s = savedSession();
+  if (readStore(localKey('v1'))) l.local.push({ id: 'v1', name: 'My village', updated: Date.now() });
+  if (s && s.token && s.room) l.cur = { shared: s.room }; else if (l.local.length) l.cur = { local: 'v1' };
+  return l;
+})();
+const writeLib = () => { try { localStorage.setItem('xv-lib', JSON.stringify(lib)); } catch (e) { /* private mode */ } };
+const curLocal = () => lib.cur && lib.cur.local && lib.local.find((v) => v.id === lib.cur.local);
+const inShared = () => !!(lib.cur && lib.cur.shared);
+function villageName() { if (inShared()) return (T.session && T.session.room === lib.cur.shared && T.session.title) || (T.session && (T.session.villages || []).find((v) => v.room === lib.cur.shared) || {}).name || 'Shared village'; const v = curLocal(); return v ? v.name : 'My village'; }
+function touchLocal() { const v = curLocal(); if (v) { v.updated = Date.now(); writeLib(); } }
+function showVillage(data, keep) { load(data, false); if (!keep) save(); W.undo = []; placeMist(); stat(); refresh(); renderVillages(); }
+async function openLocal(id, data) {
+  if (T.session && T.session.room) await closeShared();
+  lib.cur = { local: id }; writeLib(); useStore(localKey(id));
+  const d = data || readStore(localKey(id)); showVillage(d && d.items ? d : genTown(), !data && d && d.items);
+}
+function newLocal(name, data) { const id = newId(); lib.local.unshift({ id, name, updated: Date.now() }); return openLocal(id, data); }
+async function openSharedVillage(room) { lib.cur = { shared: room }; writeLib(); await openShared(room); }
+
+const vSheet = $('#villages'), vmsg = (t) => ($('#vl-msg').textContent = t || '');
+let newKind = 'town', newWhere = 'phone', delArm = 0;
+const when = (t) => { const d = new Date(t), n = new Date(); return d.toDateString() === n.toDateString() ? 'Today' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+function renderVillages() {
+  stat();
+  if (vSheet.hidden) return;
+  const s = T.session, partner = s && (s.partner || 'your partner'), row = (kind, id, name, t, here) => `<button class="vrow${here ? ' here' : ''}" data-kind="${kind}" data-id="${esc(id)}"><span class="vn">${esc(name)}</span><span class="vm">${here ? 'Open now' : when(t)}</span></button>`;
+  let html = '';
+  if (s) html += `<h3>Shared with ${esc(partner)}</h3>` + ((s.villages || []).map((v) => row('shared', v.room, v.name, v.updated, inShared() && lib.cur.shared === v.room)).join('') || '<p class="small">None yet.</p>');
+  html += '<h3>On this phone</h3>' + (lib.local.slice().sort((a, b) => b.updated - a.updated).map((v) => row('local', v.id, v.name, v.updated, lib.cur && lib.cur.local === v.id)).join('') || '<p class="small">None yet.</p>');
+  $('#vl-list').innerHTML = html;
+  if (document.activeElement !== $('#vl-name')) $('#vl-name').value = villageName();
+  $('#vl-where').hidden = !s; if (!s) newWhere = 'phone';
+  $('#vl-where-shared').textContent = s ? 'Shared with ' + partner : 'Shared';
+  vSheet.querySelectorAll('[data-kind-new]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.kindNew === newKind));
+  vSheet.querySelectorAll('[data-where]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.where === newWhere));
+  const copy = $('#vl-copy'); copy.hidden = !s; copy.textContent = inShared() ? 'Keep a copy on this phone' : `Share a copy with ${partner}`;
+  $('#vl-delete').textContent = 'Delete this village';
+}
+const vBusy = async (b, fn) => { const label = b.textContent; b.disabled = true; try { await fn(); } catch (e) { vmsg(errorText(e)); } finally { b.disabled = false; b.textContent = label; renderVillages(); } };
+$('#villages-open').onclick = () => { vmsg(''); vSheet.hidden = false; renderVillages(); refreshList(); };
+$('#vl-close').onclick = () => { vSheet.hidden = true; };
+vSheet.onclick = (e) => { if (e.target === vSheet) vSheet.hidden = true; };
+$('#vl-list').onclick = (e) => {
+  const b = e.target.closest('.vrow'); if (!b || b.classList.contains('here')) return;
+  vBusy(b, async () => { if (b.dataset.kind === 'local') await openLocal(b.dataset.id); else await openSharedVillage(b.dataset.id); vSheet.hidden = true; note('Opened ' + villageName()); });
+};
+vSheet.querySelectorAll('[data-kind-new]').forEach((b) => (b.onclick = () => { newKind = b.dataset.kindNew; renderVillages(); }));
+vSheet.querySelectorAll('[data-where]').forEach((b) => (b.onclick = () => { newWhere = b.dataset.where; renderVillages(); }));
+$('#vl-new').onclick = (e) => vBusy(e.currentTarget, async () => {
+  const data = newKind === 'town' ? genTown() : EMPTY(), name = niceName();
+  if (newWhere === 'shared' && T.session) await newShared(name, data); else await newLocal(name, data);
+  vSheet.hidden = true; note('Welcome to ' + villageName());
+});
+$('#vl-copy').onclick = (e) => vBusy(e.currentTarget, async () => {
+  const name = villageName(), data = serialize();
+  if (inShared()) await newLocal(name + ' (copy)', data); else await newShared(name, data);
+  vSheet.hidden = true; note(inShared() ? `Shared ${name} with ${T.session.partner || 'your partner'}` : 'A copy is on this phone now');
+});
+const rename = () => {
+  const name = $('#vl-name').value.trim().slice(0, 40); if (!name || name === villageName()) return;
+  if (inShared()) vBusy($('#vl-name'), () => renameShared(lib.cur.shared, name)); else { const v = curLocal(); if (v) { v.name = name; writeLib(); renderVillages(); } }
+};
+$('#vl-name').onchange = rename; $('#vl-name').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); $('#vl-name').blur(); } };
+$('#vl-delete').onclick = (e) => {
+  const b = e.currentTarget;
+  if (!delArm) { delArm = setTimeout(() => { delArm = 0; b.textContent = 'Delete this village'; b.classList.remove('warn'); }, 3000); b.textContent = `Delete ${villageName()}?`; b.classList.add('warn'); return; }
+  clearTimeout(delArm); delArm = 0; b.classList.remove('warn');
+  vBusy(b, async () => {
+    const name = villageName();
+    if (inShared()) { const s = await deleteShared(lib.cur.shared); await openSharedVillage(s.room); }
+    else { const id = lib.cur.local; lib.local = lib.local.filter((v) => v.id !== id); try { localStorage.removeItem(localKey(id)); } catch (er) { /* ignore */ } writeLib(); if (lib.local.length) await openLocal(lib.local.sort((a, c) => c.updated - a.updated)[0].id); else await newLocal(niceName(), genTown()); }
+    note(`${name} was deleted`);
+  });
+};
 chips.onclick = (e) => { const c = e.target.closest('.chip'); if (c) setTool(c.dataset.t); };
 $('#erase').onclick = () => setTool(tool === 'erase' ? GROUPS[tab][1][0] : 'erase');
 
@@ -254,7 +329,7 @@ const article = (w) => (/^[aeiou]/i.test(w) ? 'an ' : 'a ') + w;
 function describe(ops) {
   const adds = ops.filter((o) => o.t === 'item+');
   if (adds.length > 2 && adds.every((o) => DEF[o.v[0]] && DEF[o.v[0]].nat)) return 'planted a grove';
-  const o = ops[0]; if (!o) return '';
+  const o = ops.find((x) => x.t === 'item+' || x.t === 'road+') || ops[0]; if (!o) return '';
   if (o.t === 'item+') return 'placed ' + article(DEF[o.v[0]] ? DEF[o.v[0]].label.toLowerCase() : 'piece');
   if (o.t === 'item-') return 'removed a piece';
   if (o.t === 'road+') return 'drew ' + article(DEF[o.v[0]] ? DEF[o.v[0]].label.toLowerCase() : 'lane');
@@ -309,7 +384,7 @@ function setupTogether() {
   btn.onclick = open; $('#tg-close').onclick = close; panel.onclick = (e) => { if (e.target === panel) close(); };
   const busy = async (b, fn) => { const label = b.textContent; b.disabled = true; b.textContent = 'One moment…'; try { await fn(); } catch (e) { msg(errorText(e)); } finally { b.disabled = false; b.textContent = label; } };
   const remember = () => { try { localStorage.setItem('xv-name', myName()); } catch (e) { /* ignore */ } };
-  $('#tg-start').onclick = (e) => busy(e.currentTarget, async () => { if (!myName()) { $('#tg-name').focus(); return msg('Add your name first.'); } remember(); await createCouple(myName(), serialize()); render(); });
+  $('#tg-start').onclick = (e) => busy(e.currentTarget, async () => { if (!myName()) { $('#tg-name').focus(); return msg('Add your name first.'); } remember(); await createCouple(myName(), serialize(), villageName()); render(); });
   $('#tg-join').onclick = (e) => busy(e.currentTarget, async () => { const c = $('#tg-code').value.replace(/[^a-z0-9]/gi, ''); if (!myName()) { $('#tg-name').focus(); return msg('Add your name first.'); } if (c.length !== 8) return msg('The couple code is 8 letters and numbers.'); remember(); await joinCouple(c, myName()); history.replaceState(null, '', location.pathname); render(); close(); note('Welcome to your shared village'); });
   $('#tg-share').onclick = async () => { const s = T.session; const text = `Come build our Christmas village with me. Open the link, or tap Together → Join and use code ${fmt(s.code)}.`; try { if (navigator.share) await navigator.share({ title: 'Christmas Village', text, url: inviteLink() }); else { await navigator.clipboard.writeText(text + ' ' + inviteLink()); msg('Invite copied.'); } } catch (e) { /* share sheet closed */ } };
   $('#tg-copy').onclick = async () => { try { await navigator.clipboard.writeText(T.session.code); msg('Code copied.'); } catch (e) { msg('Copy the code above by hand.'); } };
@@ -317,15 +392,16 @@ function setupTogether() {
 
   initTogether({
     onSession(sess, village, fresh) {
-      useStore(sess.room);
-      if (village && (fresh || canon(village) !== canon(serialize()))) { load(village, false); W.undo = []; placeMist(); save(); stat(); refresh(); }
-      render();
+      if (!sess.room) return;
+      lib.cur = { shared: sess.room }; writeLib(); useStore(sharedKey(sess.room));
+      if (village && (fresh || canon(village) !== canon(serialize()))) showVillage(village);
+      render(); renderVillages();
     },
     onCatchUp(village) { if (canon(village) !== canon(serialize())) { load(village, false); placeMist(); save(); stat(); refresh(); } },
     onRemote(ops, name) { ops.forEach((o) => applyOp(o, true)); if (touchesLand(ops)) placeMist(); save(); stat(); refresh(); const d = describe(ops); if (d) note(`${name} ${d}`); },
     onCursor(p) { const mk = markerFor(p); mk.tx = p.x; mk.tz = p.z; mk.seen = time; },
-    onLeave() { useStore(null); const solo = loadSaved(); load(solo && solo.items ? solo : genTown(), false); W.undo = []; placeMist(); stat(); refresh(); },
-    onStatus() { render(); const s = T.session, el = $('#tg-status'); if (!s) { el.textContent = ''; el.hidden = true; return; } el.hidden = false; el.textContent = pending() ? 'Saving…' : s.partner ? (T.partnerOnline ? `● Building with ${s.partner}` : `Shared with ${s.partner}`) : 'Shared village · waiting for your partner'; el.classList.toggle('live', !!(s.partner && T.partnerOnline)); },
+    onLeave() { if (!inShared()) return renderVillages(); if (lib.local.length) openLocal(lib.local.slice().sort((a, b) => b.updated - a.updated)[0].id); else newLocal(niceName(), genTown()); },
+    onStatus() { render(); renderVillages(); const s = T.session, el = $('#tg-status'); if (!s) { el.textContent = ''; el.hidden = true; return; } el.hidden = false; if (!s.room) { el.hidden = true; return; } el.textContent = pending() ? 'Saving…' : s.partner ? (T.partnerOnline ? `● Building with ${s.partner}` : `Shared with ${s.partner}`) : 'Shared village · waiting for your partner'; el.classList.toggle('live', !!(s.partner && T.partnerOnline)); },
     onMessage(t) { note(t); },
   });
 
@@ -336,7 +412,7 @@ function setupTogether() {
     if (T.session && T.session.code === c.toUpperCase()) history.replaceState(null, '', location.pathname);
     else { $('#tg-code').value = c; open(); msg(from ? `${from} invited you to build together. Add your name and tap Join.` : 'Add your name and tap Join.'); }
   }
-  resume();
+  resume(inShared() ? lib.cur.shared : null);
 }
 
 // ---------- loop ----------
@@ -367,10 +443,14 @@ scene.onBeforeRenderObservable.add(() => {
 
 // ---------- start ----------
 const sess = savedSession();
-if (sess && sess.room) useStore(sess.room);
-const saved = loadSaved();
-load(saved && saved.items ? saved : sess && sess.room ? { items: {}, roads: {}, strokes: {} } : genTown(), false);
-if (!(saved && saved.items)) save();
+if (inShared() && !(sess && sess.token)) lib.cur = null;
+if (inShared()) { useStore(sharedKey(lib.cur.shared)); const d = readStore(sharedKey(lib.cur.shared)); load(d && d.items ? d : EMPTY(), false); }
+else {
+  if (!curLocal()) { if (!lib.local.length) lib.local.push({ id: newId(), name: niceName(), updated: Date.now() }); lib.cur = { local: lib.local[0].id }; }
+  useStore(localKey(lib.cur.local)); const d = readStore(localKey(lib.cur.local));
+  load(d && d.items ? d : genTown(), false); if (!(d && d.items)) save();
+}
+writeLib();
 for (let i = 0; i < Math.min(popTarget(), 30); i++) spawn(true);
 showTab(0); setTool('cottage'); stat(); placeMist();
 $('#load').remove();

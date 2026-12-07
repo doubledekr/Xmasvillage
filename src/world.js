@@ -75,7 +75,12 @@ const caster = (m) => { if (K.shadow) K.shadow.addShadowCaster(m, false); m.rece
 const baseH = (x, z) => { const r = Math.hypot(x, z); return (vnoise(x * 0.07 + 3, z * 0.07 - 2) * 1.6 + vnoise(x * 0.18, z * 0.18) * 0.45) * (0.3 + 0.7 * ss(8, 24, r)) + ss(27, 46, r) * 5 * (0.7 + 0.3 * vnoise(x * 0.05, z * 0.05)); };
 const GN = 121, GH = 60, hg = new Float32Array(GN * GN);
 const raw = new Float32Array(GN * GN);
-function computeRaw() { for (let iz = 0; iz < GN; iz++) for (let ix = 0; ix < GN; ix++) { const x = ix - GH, z = iz - GH; let h = baseH(x, z); for (const s of W.strokes) { const d2 = (x - s[0]) ** 2 + (z - s[1]) ** 2; if (d2 < 120) h += s[2] * 0.85 * Math.exp(-d2 / 18); } raw[iz * GN + ix] = h; } }
+const base = new Float32Array(GN * GN); let baseReady = false;
+function computeRaw() {
+  if (!baseReady) { for (let iz = 0; iz < GN; iz++) for (let ix = 0; ix < GN; ix++) base[iz * GN + ix] = baseH(ix - GH, iz - GH); baseReady = true; }
+  raw.set(base);
+  for (const s of W.strokes) cells(s[0], s[1], 11, (i, x, z) => { const d2 = (x - s[0]) ** 2 + (z - s[1]) ** 2; if (d2 < 120) raw[i] += s[2] * 0.85 * Math.exp(-d2 / 18); });
+}
 function computeHeights() { computeRaw(); applyGrading(); }
 const sample = (a, x, z) => { const gx = Math.min(GN - 1.001, Math.max(0, x + GH)), gz = Math.min(GN - 1.001, Math.max(0, z + GH)), ix = gx | 0, iz = gz | 0, fx = gx - ix, fz = gz - iz, i = iz * GN + ix; return a[i] * (1 - fx) * (1 - fz) + a[i + 1] * fx * (1 - fz) + a[i + GN] * (1 - fx) * fz + a[i + GN + 1] * fx * fz; };
 const cells = (cx, cz, R, fn) => { const x0 = Math.max(0, Math.floor(cx - R + GH)), x1 = Math.min(GN - 1, Math.ceil(cx + R + GH)), z0 = Math.max(0, Math.floor(cz - R + GH)), z1 = Math.min(GN - 1, Math.ceil(cz + R + GH)); for (let iz = z0; iz <= z1; iz++) for (let ix = x0; ix <= x1; ix++) fn(iz * GN + ix, ix - GH, iz - GH); };
@@ -150,7 +155,8 @@ function updateTerrain() {
   forest.forEach((f, k) => f.thinInstanceSetBuffer('matrix', new Float32Array(bufs[k]), 16));
   W.shadowDirty = true;
 }
-export function terrainChanged() { computeRaw(); regrade(); rebuildLines(); W.items.forEach(decorate); refreshScatter(); }
+// after the land is raised or lowered at (x, z): only what's nearby needs rebuilding
+export function terrainChanged(x, z) { computeRaw(); regrade(); rebuildLines(x, z); decorateSoon(x == null ? W.items : W.items.filter((it) => Math.abs(it.x - x) < 10 && Math.abs(it.z - z) < 10)); refreshScatter(); }
 
 // ---------- lanes, fences, walls ----------
 export function samples(pts, step) {
@@ -182,7 +188,7 @@ export function ribbon(kind, pts, mat) {
 }
 function laneMesh(rd) {
   const meshes = [ribbon(rd.kind, rd.pts)], w = halfW(rd.kind), ps = samples(rd.pts, 0.4), k = rd.kind === 'road' ? 1 : rd.kind === 'path' ? 0.7 : 0.4;
-  const blocked = (x, z) => W.roads.some((o) => o !== rd && LANE(o.kind) && o.s.some((p) => { const lim = halfW(o.kind) + 0.7; return Math.abs(p.x - x) < lim && Math.abs(p.z - z) < lim && Math.hypot(p.x - x, p.z - z) < lim; }));
+  const blocked = (x, z) => { const gx = Math.floor(x / 2), gz = Math.floor(z / 2); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const l = laneGrid.get((gx + i) * 1000 + gz + j); if (l) for (const q of l) if (q.rd !== rd && Math.abs(q.x - x) < q.lim && Math.abs(q.z - z) < q.lim && Math.hypot(q.x - x, q.z - z) < q.lim) return true; } return false; };
   [-1, 1].forEach((sd) => {
     const H = [0, 0.17, 0.13, 0].map((v) => v * k), cols = [0, 0.18, 0.4, 0.62].map((o) => sd * (w - 0.05 + o)), cache = new Map();
     const m = strip(ps, cols, (x, z, i) => { const key = Math.round(x * 2) + ',' + Math.round(z * 2); let b = cache.get(key); if (b == null) { b = blocked(x, z); cache.set(key, b); } return hAt(x, z) + 0.03 + (b ? 0 : H[i] * (0.75 + 0.5 * (vnoise(x * 0.9, z * 0.9) * 0.5 + 0.5))); }, K.mats.BANK);
@@ -252,9 +258,19 @@ function streamMesh(rd) {
 const lineMeshes = (rd) => (LANE(rd.kind) ? laneMesh(rd) : rd.kind === 'fence' ? fenceMesh(rd) : rd.kind === 'stream' ? streamMesh(rd) : wallMesh(rd));
 export function addRoad(kind, pts, id) { const rd = { id: id || newId(), kind, pts, meshes: [] }; rd.s = samples(pts, 0.4); W.roads.push(rd); return rd; }
 export function dropRoad(rd) { rd.meshes.forEach((m) => m.dispose()); W.roads = W.roads.filter((r) => r !== rd); }
-export function rebuildLines() { W.roads.forEach((rd) => { rd.meshes.forEach((m) => m.dispose()); rd.meshes = lineMeshes(rd); }); W.shadowDirty = true; }
+// lane points bucketed into 2 m cells, so "is another lane here?" stays quick in a big village
+let laneGrid = new Map();
+function buildLaneGrid() { laneGrid = new Map(); for (const o of W.roads) { if (!LANE(o.kind)) continue; const lim = halfW(o.kind) + 0.7; for (const p of o.s) { const k = Math.floor(p.x / 2) * 1000 + Math.floor(p.z / 2); let l = laneGrid.get(k); if (!l) laneGrid.set(k, (l = [])); l.push({ x: p.x, z: p.z, lim, rd: o }); } } }
+// rebuild every line, or only those passing within reach of (x, z)
+export function rebuildLines(x, z, reach = 14) { buildLaneGrid(); W.roads.forEach((rd) => { if (x != null && !rd.s.some((p) => Math.abs(p.x - x) < reach && Math.abs(p.z - z) < reach)) return; rd.meshes.forEach((m) => m.dispose()); rd.meshes = lineMeshes(rd); }); W.shadowDirty = true; }
 export function nearestRoad(x, z, ok) { let best = null; for (const rd of W.roads) { if (ok && !ok(rd.kind, rd)) continue; for (const p of rd.s) { const d = Math.hypot(p.x - x, p.z - z); if (!best || d < best.d) best = { d, p, rd }; } } return best; }
-export function linesChanged() { if (!W.loading) { W.items.forEach(makeWalk); regrade(); } rebuildLines(); buildGraph(); syncSleighs(); if (!W.loading) { W.items.forEach(decorate); refreshScatter(); } }
+// after a line is drawn or removed: refresh walkways and details only near it
+export function linesChanged(rd) {
+  const near = rd ? (it) => rd.s.some((p) => Math.abs(p.x - it.x) < 12 && Math.abs(p.z - it.z) < 12) : () => true, list = W.items.filter(near);
+  if (!W.loading) { list.forEach(makeWalk); regrade(); }
+  if (rd && !W.loading) { buildLaneGrid(); const touched = new Set([rd, ...list.map((it) => it.walk).filter(Boolean)]); W.roads.forEach((o) => { if (touched.has(o) || o.s.some((p) => rd.s.some((q) => Math.abs(p.x - q.x) < 6 && Math.abs(p.z - q.z) < 6))) { o.meshes.forEach((m) => m.dispose()); o.meshes = lineMeshes(o); } }); W.shadowDirty = true; } else rebuildLines();
+  buildGraph(); syncSleighs(); if (!W.loading) { decorateSoon(list); refreshScatter(); }
+}
 
 // ---------- walkways & lived-in details ----------
 const toWorld = (it, lx, lz) => { const c = Math.cos(it.rot), s = Math.sin(it.rot); return [it.x + lx * c + lz * s, it.z - lx * s + lz * c]; };
@@ -310,6 +326,13 @@ export function decorate(it) {
   const meshes = bake(root); root.parent = it.root;
   meshes.forEach((m) => { if (m.material === K.mats.POOL) { K.glow && K.glow.addExcludedMesh(m); return; } caster(m); });
   it.decor = root; it.decorPts = placed; W.shadowDirty = true;
+}
+// redo the details around many pieces a few per frame, so taps stay responsive
+const redo = new Set(); let redoing = false;
+export function decorateSoon(list) {
+  list.forEach((it) => redo.add(it)); if (redoing) return; redoing = true;
+  const step = () => { let n = 0; for (const it of redo) { redo.delete(it); if (W.items.includes(it)) decorate(it); if (++n >= 3) break; } if (redo.size) requestAnimationFrame(step); else redoing = false; };
+  requestAnimationFrame(step);
 }
 const neighbours = (x, z, rad) => W.items.filter((o) => Math.hypot(o.x - x, o.z - z) < rad);
 function segDist(px, pz, ax, az, bx, bz) { const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2)); return Math.hypot(px - ax - dx * t, pz - az - dz * t); }
@@ -378,19 +401,26 @@ export function seatY(t, x, z, rot) {
   const hs = [[0, 0], [w / 2, dd / 2], [-w / 2, dd / 2], [w / 2, -dd / 2], [-w / 2, -dd / 2]].map(([a, b]) => hAt(x + a * c + b * s, z - a * s + b * c));
   return d.flat ? Math.max(...hs) : hs.reduce((p, q) => p + q) / 5;
 }
+function bumps(t, x, z, rot, it) {
+  if (Math.abs(it.x - x) > 9 || Math.abs(it.z - z) > 9) return false;
+  const d = DEF[t], o = DEF[it.type], h = hitOf(t), oh = hitOf(it.type);
+  if (h && oh) return quadGap(corners(t, x, z, rot), corners(it.type, it.x, it.z, it.rot)) < 0.02;
+  if (h) return ptBox(h, x, z, rot, it.x, it.z) < o.r * (o.nat ? 0.55 : 0.75);
+  if (oh) return ptBox(oh, it.x, it.z, it.rot, x, z) < d.r * (d.nat ? 0.55 : 0.75);
+  return Math.hypot(it.x - x, it.z - z) < (d.r + o.r) * (d.nat && o.nat ? 0.55 : 0.82);
+}
+// trees standing where a new piece goes (they make way for it)
+export function natureUnder(t, x, z, rot = 0) { return DEF[t].nat ? [] : W.items.filter((it) => DEF[it.type].nat && bumps(t, x, z, rot, it)); }
+// trees standing on a newly drawn line
+export function natureOnLine(kind, pts) { const ps = samples(pts, 0.5), w = halfW(kind) + 0.25; return W.items.filter((it) => DEF[it.type].nat && ps.some((p) => Math.abs(p.x - it.x) < 3 && Math.abs(p.z - it.z) < 3 && Math.hypot(p.x - it.x, p.z - it.z) < w + DEF[it.type].r * 0.6)); }
 // why a piece can't go here (or '' when it can)
 export function why(t, x, z, rot = 0) {
   const d = DEF[t], lim = d.nat ? LIM + 7 : LIM;
   if (Math.abs(x) > lim || Math.abs(z) > lim) return d.nat ? 'That\u2019s deep in the woods already' : 'That\u2019s past the edge of the village';
   const h = hitOf(t), name = (o) => 'the ' + DEF[o.type].label.toLowerCase();
   for (const it of W.items) {
-    if (Math.abs(it.x - x) > 9 || Math.abs(it.z - z) > 9) continue;
-    const o = DEF[it.type], oh = hitOf(it.type); let hit;
-    if (h && oh) hit = quadGap(corners(t, x, z, rot), corners(it.type, it.x, it.z, it.rot)) < 0.02;
-    else if (h) hit = ptBox(h, x, z, rot, it.x, it.z) < o.r * (o.nat ? 0.55 : 0.75);
-    else if (oh) hit = ptBox(oh, it.x, it.z, it.rot, x, z) < d.r * (d.nat ? 0.55 : 0.75);
-    else hit = Math.hypot(it.x - x, it.z - z) < (d.r + o.r) * (d.nat && o.nat ? 0.55 : 0.82);
-    if (hit) return d.nat && o.nat ? 'Too close to ' + name(it) : 'That would bump into ' + name(it);
+    if (!d.nat && DEF[it.type].nat) continue; // buildings and street pieces clear trees out of the way
+    if (bumps(t, x, z, rot, it)) return d.nat && DEF[it.type].nat ? 'Too close to ' + name(it) : 'That would bump into ' + name(it);
   }
   for (const rd of W.roads) {
     if (rd.auto) continue; if (d.over && LANE(rd.kind)) continue;
@@ -440,16 +470,16 @@ export function place(t, x, z, rot, sd, anim, id) {
   if (root.metadata.sparks) it.sparks = root.metadata.sparks.map(() => sparksAt(V()));
   moveSmoke(it);
   W.items.push(it); W.shadowDirty = true;
-  if (!W.loading) { const nb = neighbours(x, z, d.r + 10); if (graded(t)) { regrade(); nb.forEach((o) => DEF[o.type].door != null && makeWalk(o)); } else makeWalk(it); if (it.walk || graded(t)) { rebuildLines(); buildGraph(); syncSleighs(); } nb.forEach(decorate); if (!d.nat) refreshScatter(); }
+  if (!W.loading) { const nb = neighbours(x, z, d.r + 10); if (graded(t)) { regrade(); nb.forEach((o) => DEF[o.type].door != null && makeWalk(o)); } else makeWalk(it); if (it.walk || graded(t)) { rebuildLines(x, z); buildGraph(); syncSleighs(); } decorate(it); decorateSoon(nb.filter((o) => o !== it)); if (!d.nat) refreshScatter(); }
   W.folk.forEach((f) => { if (f.free && Math.hypot(f.g.position.x - x, f.g.position.z - z) < d.r) { const p = freePoint(); if (p) { f.g.position.copyFrom(p); f.tgt = null; } } });
   return it;
 }
-export function removeItem(it, anim) { W.items = W.items.filter((i) => i !== it); W.shadowDirty = true; const hadWalk = !!it.walk; dropWalk(it); const nb = W.loading ? [] : neighbours(it.x, it.z, DEF[it.type].r + 10); if (!W.loading && (hadWalk || graded(it.type))) { if (graded(it.type)) { regrade(); nb.forEach((o) => DEF[o.type].door != null && makeWalk(o)); } rebuildLines(); buildGraph(); } if (!W.loading) { nb.forEach(decorate); refreshScatter(); } [...(it.smoke || []), ...(it.sparks || [])].forEach((ps) => { ps.stop(); setTimeout(() => ps.dispose(), 5000); }); if (anim) { it.dying = W.now; W.dying.push(it); } else it.root.dispose(); }
+export function removeItem(it, anim) { W.items = W.items.filter((i) => i !== it); W.shadowDirty = true; const hadWalk = !!it.walk; dropWalk(it); const nb = W.loading ? [] : neighbours(it.x, it.z, DEF[it.type].r + 10); if (!W.loading && (hadWalk || graded(it.type))) { if (graded(it.type)) { regrade(); nb.forEach((o) => DEF[o.type].door != null && makeWalk(o)); } rebuildLines(it.x, it.z); buildGraph(); } if (!W.loading) { decorateSoon(nb); refreshScatter(); } [...(it.smoke || []), ...(it.sparks || [])].forEach((ps) => { ps.stop(); setTimeout(() => ps.dispose(), 5000); }); if (anim) { it.dying = W.now; W.dying.push(it); } else it.root.dispose(); }
 W.dying = [];
 export const itemData = (i) => [i.type, +i.x.toFixed(2), +i.z.toFixed(2), +i.rot.toFixed(3), i.sd];
 export function plantGrove(cx, cz, seed, anim, idFor) {
-  const r = rng(seed), n = 6 + ((r() * 6) | 0), ids = [];
-  for (let k = 0; k < n * 4 && ids.length < n; k++) { const a = r() * PI * 2, d = Math.sqrt(r()) * 3.6, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, q = r(), t = q < 0.86 ? 'pine' : q < 0.95 ? 'bare' : 'birch'; if (valid(t, x, z)) { const it = place(t, x, z, null, (r() * 1e9) | 0, anim, idFor ? idFor(ids.length) : undefined); if (anim) it.born = W.now + Math.random() * 0.4; ids.push(it.id); } }
+  const r = rng(seed), n = 10 + ((r() * 7) | 0), ids = [];
+  for (let k = 0; k < n * 6 && ids.length < n; k++) { const a = r() * PI * 2, d = Math.sqrt(r()) * 4, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, q = r(), t = q < 0.9 ? 'pine' : q < 0.97 ? 'bare' : 'birch'; if (valid(t, x, z)) { const it = place(t, x, z, null, (r() * 1e9) | 0, anim, idFor ? idFor(ids.length) : undefined); if (anim) it.born = W.now + Math.random() * 0.4; ids.push(it.id); } }
   return ids;
 }
 
@@ -496,9 +526,12 @@ export function walk(f, dt, t) {
 // ---------- save & load ----------
 // A village is { items: {id: [type,x,z,rot,seed]}, roads: {id: [kind, points]}, strokes: {id: [x,z,dir]} }.
 // Older saves (and the starting village) use plain lists, which load() still accepts.
-const SOLO = 'xmasvillage-v1';
-let KEY = SOLO;
-export const useStore = (code) => { KEY = code ? 'xmasvillage-shared-' + code : SOLO; };
+// where the open village is kept on this phone: a village of your own, or the cached copy of a shared one
+let KEY = 'xmasvillage-v1';
+export const localKey = (id) => (id === 'v1' ? 'xmasvillage-v1' : 'xmasvillage-v-' + id);
+export const sharedKey = (room) => 'xmasvillage-shared-' + room;
+export const useStore = (key) => { KEY = key; };
+export const readStore = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; } };
 const r2 = (p) => [+p[0].toFixed(2), +p[1].toFixed(2)];
 export const roadData = (r) => [r.kind, r.pts.map(r2)];
 export const serialize = () => ({
@@ -527,10 +560,10 @@ export function applyOp(op, anim = true) {
   switch (op.t) {
     case 'item+': { const old = W.items.find((i) => i.id === op.id); if (old) removeItem(old, false); if (DEF[v[0]]) place(v[0], v[1], v[2], v[3], v[4], anim, op.id); break; }
     case 'item-': { const it = W.items.find((i) => i.id === op.id); if (it) removeItem(it, anim); break; }
-    case 'road+': { const old = W.roads.find((r) => r.id === op.id); if (old) dropRoad(old); addRoad(v[0], v[1], op.id); linesChanged(); break; }
-    case 'road-': { const rd = W.roads.find((r) => r.id === op.id); if (rd) { dropRoad(rd); linesChanged(); } break; }
-    case 'stroke+': W.strokes = W.strokes.filter((x) => x[3] !== op.id); W.strokes.push([v[0], v[1], v[2], op.id]); terrainChanged(); break;
-    case 'stroke-': W.strokes = W.strokes.filter((x) => x[3] !== op.id); terrainChanged(); break;
+    case 'road+': { const old = W.roads.find((r) => r.id === op.id); if (old) dropRoad(old); linesChanged(addRoad(v[0], v[1], op.id)); break; }
+    case 'road-': { const rd = W.roads.find((r) => r.id === op.id); if (rd) { dropRoad(rd); linesChanged(rd); } break; }
+    case 'stroke+': W.strokes = W.strokes.filter((x) => x[3] !== op.id); W.strokes.push([v[0], v[1], v[2], op.id]); terrainChanged(v[0], v[1]); break;
+    case 'stroke-': { const st = W.strokes.find((x) => x[3] === op.id); W.strokes = W.strokes.filter((x) => x[3] !== op.id); terrainChanged(st && st[0], st && st[1]); break; }
     case 'clear': load({}, anim); break;
     case 'load': load(v || {}, anim); break;
     default: return false;
