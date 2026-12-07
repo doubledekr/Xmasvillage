@@ -22,9 +22,10 @@
     <canvas id="c" aria-label="3D Christmas village"></canvas>
     <div id="load">Shoveling the lanes…</div>
     <header class="top">
-      <div><h1>Christmas Village</h1><p id="stat"></p></div>
+      <div><h1>Christmas Village</h1><p id="stat"></p><p id="tg-status" hidden></p></div>
       <div class="acts">
         <button class="btn go" id="install" hidden>Install</button>
+        <button class="btn" id="tg-open" aria-pressed="false">Together</button>
         <button class="btn" id="tour" aria-pressed="false">Tour</button>
         <button class="btn" id="drift" aria-pressed="false">Drift</button>
         <button class="btn" id="undo">Undo</button>
@@ -32,6 +33,34 @@
       </div>
     </header>
     <div id="hint"></div>
+    <div id="note" role="status" aria-live="polite"></div>
+    <div id="together" class="sheet" hidden>
+      <div class="card" role="dialog" aria-labelledby="tg-title">
+        <button class="x" id="tg-close" aria-label="Close">×</button>
+        <div id="tg-solo">
+          <h2>Build together</h2>
+          <p>Share one village with your partner. You'll see each other's pieces appear as you place them, and it's saved for whenever either of you comes back.</p>
+          <label for="tg-name">Your name</label>
+          <input id="tg-name" maxlength="24" autocomplete="given-name" placeholder="Your first name">
+          <button class="btn go wide" id="tg-start">Start our village</button>
+          <p class="small">It starts as a copy of the village on your screen. Your own village stays on this phone.</p>
+          <div class="or"><span>or join your partner</span></div>
+          <label for="tg-code">Couple code</label>
+          <div class="row"><input id="tg-code" maxlength="10" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="ABCD 2345"><button class="btn go" id="tg-join">Join</button></div>
+        </div>
+        <div id="tg-shared" hidden>
+          <h2 id="tg-title">Shared village</h2>
+          <p id="tg-who"></p>
+          <label>Couple code</label>
+          <div class="codebox"><span id="tg-code-show"></span><button class="btn" id="tg-copy">Copy</button></div>
+          <button class="btn go wide" id="tg-share">Send invite</button>
+          <p class="small">Joining on another phone? Tap Together → Join there with this code and the same name.</p>
+          <p class="small link" id="tg-link"></p>
+          <button class="btn wide quiet" id="tg-leave">Sign out on this phone</button>
+        </div>
+        <p id="tg-msg" role="status"></p>
+      </div>
+    </div>
     <nav class="tray" aria-label="Village pieces">
       <div class="tools">
         <button class="btn" id="rot" title="Rotate (R)">Rotate</button>

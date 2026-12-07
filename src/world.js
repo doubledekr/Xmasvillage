@@ -39,6 +39,8 @@ export const LANE = (k) => k === 'road' || k === 'path' || k === 'walk';
 export const halfW = (k) => ({ road: 1.15, path: 0.55, walk: 0.32, fence: 0.12, wall: 0.2 })[k];
 const userLane = (k, rd) => (k === 'road' || k === 'path') && !rd.auto;
 
+export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => 'abcdefghijkmnpqrstuvwxyz23456789'[b & 31]).join('');
+const numSeed = (id) => { let h = 7; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h) || 7; };
 export const W = { items: [], roads: [], strokes: [], nodes: [], adj: [], folk: [], sleighs: [], undo: [], uid: 0, rid: 0, shadowDirty: true, now: 0 };
 const caster = (m) => { if (K.shadow) K.shadow.addShadowCaster(m, false); m.receiveShadows = true; };
 
@@ -145,7 +147,7 @@ function laneMesh(rd) {
   return meshes;
 }
 function fenceMesh(rd) {
-  const ps = samples(rd.pts, 0.45), parts = [], wd = '#8b6b4a', r = rng(rd.id * 7 + 1), sc = K.scene;
+  const ps = samples(rd.pts, 0.45), parts = [], wd = '#8b6b4a', r = rng(numSeed(rd.id) * 7 + 1), sc = K.scene;
   const bx = (w, h, d, col, x, y, z, ry = 0) => { const b = MeshBuilder.CreateBox('f', { width: w, height: h, depth: d }, sc); b.position.set(x, y, z); b.rotation.y = ry; parts.push(colorize(b, col)); };
   ps.forEach((p, i) => {
     const y = hAt(p.x, p.z); bx(0.06, 0.5, 0.06, wd, p.x, y + 0.25, p.z); bx(0.08, 0.04, 0.08, '#f4f7fb', p.x, y + 0.52, p.z);
@@ -155,7 +157,7 @@ function fenceMesh(rd) {
   const m = Mesh.MergeMeshes(parts, true, true); m.material = K.mats.VC; m.isPickable = false; caster(m); return [m];
 }
 function wallMesh(rd) {
-  const ps = samples(rd.pts, 0.5), parts = [], r = rng(rd.id * 13 + 5), sc = K.scene;
+  const ps = samples(rd.pts, 0.5), parts = [], r = rng(numSeed(rd.id) * 13 + 5), sc = K.scene;
   const bx = (w, h, d, col, x, y, z, ry) => { const b = MeshBuilder.CreateBox('w', { width: w, height: h, depth: d }, sc); b.position.set(x, y, z); b.rotation.y = ry; parts.push(colorize(b, col)); };
   for (let i = 1; i < ps.length; i++) {
     const p = ps[i], q = ps[i - 1], dx = p.x - q.x, dz = p.z - q.z, l = Math.hypot(dx, dz), ang = Math.atan2(-dz, dx), cx = (p.x + q.x) / 2, cz = (p.z + q.z) / 2, y = hAt(cx, cz);
@@ -165,7 +167,7 @@ function wallMesh(rd) {
   const m = Mesh.MergeMeshes(parts, true, true); m.material = K.mats.VC; m.isPickable = false; caster(m); return [m];
 }
 const lineMeshes = (rd) => (LANE(rd.kind) ? laneMesh(rd) : rd.kind === 'fence' ? fenceMesh(rd) : wallMesh(rd));
-export function addRoad(kind, pts) { const rd = { id: ++W.rid, kind, pts, meshes: [] }; rd.s = samples(pts, 0.4); W.roads.push(rd); return rd; }
+export function addRoad(kind, pts, id) { const rd = { id: id || newId(), kind, pts, meshes: [] }; rd.s = samples(pts, 0.4); W.roads.push(rd); return rd; }
 export function dropRoad(rd) { rd.meshes.forEach((m) => m.dispose()); W.roads = W.roads.filter((r) => r !== rd); }
 export function rebuildLines() { W.roads.forEach((rd) => { rd.meshes.forEach((m) => m.dispose()); rd.meshes = lineMeshes(rd); }); W.shadowDirty = true; }
 export function nearestRoad(x, z, ok) { let best = null; for (const rd of W.roads) { if (ok && !ok(rd.kind, rd)) continue; for (const p of rd.s) { const d = Math.hypot(p.x - x, p.z - z); if (!best || d < best.d) best = { d, p, rd }; } } return best; }
@@ -184,7 +186,7 @@ export function makeWalk(it) {
   const r = rng(it.sd + 3), mx = (fx + n.p.x) / 2 + (r() - 0.5) * 0.8, mz = (fz + n.p.z) / 2 + (r() - 0.5) * 0.8;
   const pts = Math.hypot(n.p.x - fx, n.p.z - fz) > 2 ? [[sx, sz], [fx, fz], [mx, mz], [n.p.x, n.p.z]] : [[sx, sz], [fx, fz], [n.p.x, n.p.z]];
   for (const p of samples(pts, 0.5)) { const [lx, lz] = toLocal(it, p.x, p.z); if (Math.abs(lx) < footOf(d)[0] / 2 && lz < dz - 0.15) return; for (const o of W.items) if (o !== it && Math.hypot(o.x - p.x, o.z - p.z) < DEF[o.type].r * 0.8) return; }
-  const rd = addRoad('walk', pts); rd.auto = it.id; it.walk = rd;
+  const rd = addRoad('walk', pts, 'w' + it.id); rd.auto = it.id; it.walk = rd;
 }
 const RECIPES = {
   house: [['bush', 0.95, 1, 3, 'front side'], ['smallPine', 0.7, 1, 2, 'side back'], ['mailbox', 0.5, 1, 1, 'front'], ['woodpile', 0.6, 1, 1, 'side back'], ['sled', 0.35, 1, 1, 'front side'], ['snowman', 0.25, 1, 1, 'front side'], ['birdhouse', 0.3, 1, 1, 'side back'], ['lanternPost', 0.45, 1, 1, 'door'], ['presents', 0.2, 1, 1, 'door'], ['rocks', 0.4, 1, 2, 'side back']],
@@ -275,11 +277,11 @@ function sparksAt(pos) {
   ps.blendMode = ParticleSystem.BLENDMODE_ADD; ps.gravity = V(0, -0.3, 0); ps.updateSpeed = 0.02; ps.start(); return ps;
 }
 function moveSmoke(it) { it.root.computeWorldMatrix(true); const wm = it.root.getWorldMatrix(); (it.smoke || []).forEach((ps, i) => { ps.emitter = Vector3.TransformCoordinates(it.root.metadata.smoke[i], wm); }); (it.sparks || []).forEach((ps, i) => { ps.emitter = Vector3.TransformCoordinates(it.root.metadata.sparks[i], wm); }); }
-export function place(t, x, z, rot, sd, anim) {
+export function place(t, x, z, rot, sd, anim, id) {
   const d = DEF[t]; if (!d || d.tool) return null; if (sd == null) sd = (Math.random() * 1e9) | 0; if (rot == null) rot = autoRot(t, x, z, sd);
   const root = makeModel(t, sd);
   root.rotation.y = rot; root.position.set(x, seatY(t, x, z, rot), z);
-  const it = { id: ++W.uid, type: t, x, z, rot, sd, root, born: anim ? W.now : -9 };
+  const it = { id: id || newId(), type: t, x, z, rot, sd, root, born: anim ? W.now : -9 };
   if (anim) root.scaling.setAll(0.01);
   if (root.metadata.smoke.length) it.smoke = root.metadata.smoke.map(() => smokeAt(V()));
   if (root.metadata.sparks) it.sparks = root.metadata.sparks.map(() => sparksAt(V()));
@@ -292,9 +294,9 @@ export function place(t, x, z, rot, sd, anim) {
 export function removeItem(it, anim) { W.items = W.items.filter((i) => i !== it); W.shadowDirty = true; const hadWalk = !!it.walk; dropWalk(it); if (!W.loading && (hadWalk || graded(it.type))) { if (graded(it.type)) regrade(); rebuildLines(); buildGraph(); } if (!W.loading) { neighbours(it.x, it.z, DEF[it.type].r + 6).forEach(decorate); refreshScatter(); } [...(it.smoke || []), ...(it.sparks || [])].forEach((ps) => { ps.stop(); setTimeout(() => ps.dispose(), 5000); }); if (anim) { it.dying = W.now; W.dying.push(it); } else it.root.dispose(); }
 W.dying = [];
 export const itemData = (i) => [i.type, +i.x.toFixed(2), +i.z.toFixed(2), +i.rot.toFixed(3), i.sd];
-export function plantGrove(cx, cz, seed, anim) {
+export function plantGrove(cx, cz, seed, anim, idFor) {
   const r = rng(seed), n = 5 + ((r() * 6) | 0), ids = [];
-  for (let k = 0; k < n * 4 && ids.length < n; k++) { const a = r() * PI * 2, d = Math.sqrt(r()) * 3.6, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, q = r(), t = q < 0.62 ? 'pine' : q < 0.86 ? 'bare' : 'birch'; if (valid(t, x, z)) { const it = place(t, x, z, null, (r() * 1e9) | 0, anim); if (anim) it.born = W.now + Math.random() * 0.4; ids.push(it.id); } }
+  for (let k = 0; k < n * 4 && ids.length < n; k++) { const a = r() * PI * 2, d = Math.sqrt(r()) * 3.6, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, q = r(), t = q < 0.62 ? 'pine' : q < 0.86 ? 'bare' : 'birch'; if (valid(t, x, z)) { const it = place(t, x, z, null, (r() * 1e9) | 0, anim, idFor ? idFor(ids.length) : undefined); if (anim) it.born = W.now + Math.random() * 0.4; ids.push(it.id); } }
   return ids;
 }
 
@@ -339,18 +341,60 @@ export function walk(f, dt, t) {
 }
 
 // ---------- save & load ----------
-const KEY = 'xmasvillage-v1';
-export const serialize = () => ({ items: W.items.map(itemData), roads: W.roads.filter((r) => !r.auto).map((r) => [r.kind, r.pts.map((p) => [+p[0].toFixed(2), +p[1].toFixed(2)])]), strokes: W.strokes });
+// A village is { items: {id: [type,x,z,rot,seed]}, roads: {id: [kind, points]}, strokes: {id: [x,z,dir]} }.
+// Older saves (and the starting village) use plain lists, which load() still accepts.
+const SOLO = 'xmasvillage-v1';
+let KEY = SOLO;
+export const useStore = (code) => { KEY = code ? 'xmasvillage-shared-' + code : SOLO; };
+const r2 = (p) => [+p[0].toFixed(2), +p[1].toFixed(2)];
+export const roadData = (r) => [r.kind, r.pts.map(r2)];
+export const serialize = () => ({
+  items: Object.fromEntries(W.items.map((i) => [i.id, itemData(i)])),
+  roads: Object.fromEntries(W.roads.filter((r) => !r.auto).map((r) => [r.id, roadData(r)])),
+  strokes: Object.fromEntries(W.strokes.map((s) => [s[3], s.slice(0, 3)])),
+});
 export function save() { try { localStorage.setItem(KEY, JSON.stringify(serialize())); } catch (e) { /* storage unavailable */ } }
 export function loadSaved() { try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; } }
+const entries = (v) => (Array.isArray(v) ? v.map((x) => [null, x]) : Object.entries(v || {}));
 export function load(data, anim) {
   W.loading = true;
   W.items.slice().forEach((i) => removeItem(i, anim)); W.roads.slice().forEach(dropRoad);
-  W.strokes = (data.strokes || []).map((s) => s.slice()); computeHeights(); updateTerrain();
-  (data.roads || []).forEach(([k, p]) => addRoad(k, p));
-  (data.items || []).forEach((d) => place(...d, anim)); (data.groves || []).forEach(([x, z, s]) => plantGrove(x, z, s));
+  W.strokes = entries(data.strokes).map(([id, s]) => [s[0], s[1], s[2], id || newId()]); computeHeights(); updateTerrain();
+  entries(data.roads).forEach(([id, [k, p]]) => addRoad(k, p, id));
+  entries(data.items).forEach(([id, d]) => { if (DEF[d[0]]) place(d[0], d[1], d[2], d[3], d[4], anim, id || undefined); });
+  (data.groves || []).forEach(([x, z, sd]) => plantGrove(x, z, sd));
   W.items.forEach(makeWalk); regrade(); rebuildLines(); buildGraph(); syncSleighs();
   W.loading = false; W.items.forEach(decorate); refreshScatter(); W.shadowDirty = true;
+}
+
+// ---------- shared building steps ----------
+// Every change is one small step that can be applied here, sent to a partner, and undone.
+export function applyOp(op, anim = true) {
+  const v = op.v;
+  switch (op.t) {
+    case 'item+': { const old = W.items.find((i) => i.id === op.id); if (old) removeItem(old, false); if (DEF[v[0]]) place(v[0], v[1], v[2], v[3], v[4], anim, op.id); break; }
+    case 'item-': { const it = W.items.find((i) => i.id === op.id); if (it) removeItem(it, anim); break; }
+    case 'road+': { const old = W.roads.find((r) => r.id === op.id); if (old) dropRoad(old); addRoad(v[0], v[1], op.id); linesChanged(); break; }
+    case 'road-': { const rd = W.roads.find((r) => r.id === op.id); if (rd) { dropRoad(rd); linesChanged(); } break; }
+    case 'stroke+': W.strokes = W.strokes.filter((x) => x[3] !== op.id); W.strokes.push([v[0], v[1], v[2], op.id]); terrainChanged(); break;
+    case 'stroke-': W.strokes = W.strokes.filter((x) => x[3] !== op.id); terrainChanged(); break;
+    case 'clear': load({}, anim); break;
+    case 'load': load(v || {}, anim); break;
+    default: return false;
+  }
+  return true;
+}
+// the step that undoes op, worked out before op is applied
+export function inverseOf(op) {
+  switch (op.t) {
+    case 'item+': { const it = W.items.find((i) => i.id === op.id); return it ? { t: 'item+', id: it.id, v: itemData(it) } : { t: 'item-', id: op.id }; }
+    case 'item-': { const it = W.items.find((i) => i.id === op.id); return it ? { t: 'item+', id: it.id, v: itemData(it) } : null; }
+    case 'road+': { const rd = W.roads.find((r) => r.id === op.id); return rd ? { t: 'road+', id: rd.id, v: roadData(rd) } : { t: 'road-', id: op.id }; }
+    case 'road-': { const rd = W.roads.find((r) => r.id === op.id); return rd ? { t: 'road+', id: rd.id, v: roadData(rd) } : null; }
+    case 'stroke+': return { t: 'stroke-', id: op.id };
+    case 'stroke-': { const s = W.strokes.find((x) => x[3] === op.id); return s ? { t: 'stroke+', id: s[3], v: s.slice(0, 3) } : null; }
+    default: return { t: 'load', v: serialize() };
+  }
 }
 export const DEFAULT = {
   strokes: [[-20, -14, 1], [-20, -14, 1], [-23, -17, 1], [18, 14, 1], [18, 14, 1], [22, -17, 1], [24, -20, 1], [-9, 20, 1], [9, -22, 1], [9, -22, 1], [-25, 12, 1], [25, 10, 1]],

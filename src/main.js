@@ -7,7 +7,9 @@ import { templates, bird } from './models.js';
 import {
   W, DEF, GROUPS, LANE, LIM, halfW, makeTerrain, hAt, terrainChanged, ribbon, addRoad, dropRoad, nearestRoad, linesChanged,
   autoRot, seatY, valid, lightSnap, syncDogs, walkDogs, makeModel, place, removeItem, itemData, plantGrove, spawn, popTarget, walk, serialize, save, loadSaved, load, DEFAULT,
+  applyOp, inverseOf, newId, useStore, roadData,
 } from './world.js';
+import { T, initTogether, createCouple, joinCouple, resume, leave, send, cursor, pending, savedSession, errorText } from './together.js';
 
 const $ = (s) => document.querySelector(s);
 const canvas = $('#c');
@@ -144,33 +146,32 @@ function addDraftPoint(p) {
   if (last && Math.hypot(last[0] - s.x, last[1] - s.z) < 0.7) { if (draft.pts.length >= 2) finishDraft(); return; }
   draft.pts.push([s.x, s.z]); draftUI(); refresh(); hint();
 }
-function finishDraft() { if (draft && draft.pts.length >= 2) { const rd = addRoad(draft.kind, draft.pts); W.undo.push({ op: 'road', id: rd.id }); linesChanged(); save(); } draft = null; draftUI(); refresh(); stat(); hint(); }
+// every change is a step: apply it here, remember how to undo it, and share it with a partner
+const touchesLand = (ops) => ops.some((o) => /^stroke|^clear|^load/.test(o.t));
+function record(ops, inverse, keepUndo = true) { if (keepUndo && inverse.length) { W.undo.push(inverse); if (W.undo.length > 60) W.undo.shift(); } if (touchesLand(ops)) placeMist(); save(); stat(); refresh(); send(ops); }
+function commit(ops, keepUndo = true) { const inverse = ops.map(inverseOf).filter(Boolean).reverse(); ops.forEach((o) => applyOp(o, true)); record(ops, inverse, keepUndo); }
+const r2 = (v) => +v.toFixed(2);
+function finishDraft() { if (draft && draft.pts.length >= 2) commit([{ t: 'road+', id: newId(), v: [draft.kind, draft.pts.map((p) => [r2(p[0]), r2(p[1])])] }]); draft = null; draftUI(); refresh(); stat(); hint(); }
 function cancelDraft() { draft = null; draftUI(); refresh(); hint(); }
 function act(p) {
   const { x, z } = p;
   if (isLine(tool)) return addDraftPoint(p);
-  if (tool === 'raise' || tool === 'lower') { if (Math.abs(x) > LIM + 3 || Math.abs(z) > LIM + 3) return; W.strokes.push([+x.toFixed(2), +z.toFixed(2), tool === 'raise' ? 1 : -1]); W.undo.push({ op: 'stroke' }); terrainChanged(); placeMist(); save(); refresh(); return; }
-  if (tool === 'grove') { const ids = plantGrove(x, z, (Math.random() * 1e9) | 0, true); if (ids.length) W.undo.push({ op: 'add', ids }); else hint('No room for trees there'); save(); stat(); refresh(); return; }
+  if (tool === 'raise' || tool === 'lower') { if (Math.abs(x) > LIM + 3 || Math.abs(z) > LIM + 3) return; commit([{ t: 'stroke+', id: newId(), v: [r2(x), r2(z), tool === 'raise' ? 1 : -1] }]); return; }
+  if (tool === 'grove') { const ids = plantGrove(x, z, (Math.random() * 1e9) | 0, true, () => newId()); if (!ids.length) return hint('No room for trees there'); const ops = ids.map((id) => ({ t: 'item+', id, v: itemData(W.items.find((i) => i.id === id)) })); record(ops, ids.map((id) => ({ t: 'item-', id }))); return; }
   if (tool === 'erase') {
     let best = null, bd = 1e9; W.items.forEach((it) => { const d = Math.hypot(it.x - x, it.z - z) / (DEF[it.type].r + 0.3); if (d < 1 && d < bd) { bd = d; best = it; } });
-    if (best) { W.undo.push({ op: 'rm', items: [itemData(best)] }); removeItem(best, true); }
-    else { const n = nearestRoad(x, z, (k, rd) => !rd.auto); if (n && n.d < halfW(n.rd.kind) + 0.35) { W.undo.push({ op: 'unroad', k: n.rd.kind, pts: n.rd.pts }); dropRoad(n.rd); linesChanged(); } }
-    save(); stat(); refresh(); return;
+    if (best) commit([{ t: 'item-', id: best.id }]);
+    else { const n = nearestRoad(x, z, (k, rd) => !rd.auto); if (n && n.d < halfW(n.rd.kind) + 0.35) commit([{ t: 'road-', id: n.rd.id }]); }
+    return;
   }
   let rot = autoRot(tool, x, z, 7) + rotOff, px = x, pz = z; const sn = tool === 'lights' && lightSnap(x, z); if (sn) { px = sn.x; pz = sn.z; rot = sn.rot + rotOff; }
   if (!valid(tool, px, pz)) return hint('Not enough room there');
-  const it = place(tool, px, pz, rot, null, true); W.undo.push({ op: 'add', ids: [it.id] }); armed = false; save(); stat(); refresh(); hint();
+  commit([{ t: 'item+', id: newId(), v: [tool, r2(px), r2(pz), +rot.toFixed(3), (Math.random() * 1e9) | 0] }]); armed = false; hint();
 }
 $('#undo').onclick = () => {
   if (draft) { draft.pts.pop(); if (!draft.pts.length) draft = null; draftUI(); refresh(); hint(); return; }
   const u = W.undo.pop(); if (!u) return;
-  if (u.op === 'add') W.items.filter((i) => u.ids.includes(i.id)).forEach((i) => removeItem(i, true));
-  else if (u.op === 'rm') u.items.forEach((d) => place(...d, true));
-  else if (u.op === 'road') { const rd = W.roads.find((r) => r.id === u.id); if (rd) dropRoad(rd); linesChanged(); }
-  else if (u.op === 'unroad') { addRoad(u.k, u.pts); linesChanged(); }
-  else if (u.op === 'stroke') { W.strokes.pop(); terrainChanged(); }
-  else if (u.op === 'clear') load(u.data, true);
-  save(); stat(); refresh();
+  commit(u, false);
 };
 const rotate = () => { rotOff += PI / 8; refresh(); };
 $('#rot').onclick = rotate; $('#done').onclick = finishDraft; $('#cancel').onclick = cancelDraft;
@@ -180,7 +181,7 @@ let clearArm = 0;
 $('#clear').onclick = (e) => {
   const b = e.currentTarget;
   if (!clearArm) { clearArm = setTimeout(() => { clearArm = 0; b.textContent = 'Clear'; b.classList.remove('warn'); }, 3000); b.textContent = 'Clear all?'; b.classList.add('warn'); return; }
-  clearTimeout(clearArm); clearArm = 0; b.textContent = 'Clear'; b.classList.remove('warn'); W.undo.push({ op: 'clear', data: serialize() }); load({ items: [], roads: [], strokes: [] }, true); save(); stat();
+  clearTimeout(clearArm); clearArm = 0; b.textContent = 'Clear'; b.classList.remove('warn'); commit([{ t: 'clear' }]);
 };
 chips.onclick = (e) => { const c = e.target.closest('.chip'); if (c) setTool(c.dataset.t); };
 
@@ -188,11 +189,11 @@ chips.onclick = (e) => { const c = e.target.closest('.chip'); if (c) setTool(c.d
 function groundAt(e) { const r = canvas.getBoundingClientRect(); const pk = scene.pick(e.clientX - r.left, e.clientY - r.top, (m) => m === terrain); return pk && pk.hit ? pk.pickedPoint.clone() : null; }
 let down = null, pointers = 0;
 canvas.addEventListener('pointerdown', (e) => { pointers++; down = { x: e.clientX, y: e.clientY, t: performance.now(), multi: pointers > 1 }; });
-canvas.addEventListener('pointermove', (e) => { if (down && pointers > 1) down.multi = true; if (e.pointerType !== 'mouse') return; if (touchMode) { touchMode = false; hint(); } hover = groundAt(e); refresh(); });
+canvas.addEventListener('pointermove', (e) => { if (down && pointers > 1) down.multi = true; if (e.pointerType !== 'mouse') return; if (touchMode) { touchMode = false; hint(); } hover = groundAt(e); refresh(); if (hover) cursor(hover.x, hover.z); });
 canvas.addEventListener('pointerup', (e) => {
   pointers = Math.max(0, pointers - 1); if (!down) return; const d = down; down = null;
   if (d.multi || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8 || performance.now() - d.t > 500) return;
-  const p = groundAt(e); if (!p) return;
+  const p = groundAt(e); if (!p) return; cursor(p.x, p.z);
   if (e.pointerType === 'mouse') { if (isLine(tool) && draft && performance.now() - lastTap < 350) { lastTap = 0; finishDraft(); return; } lastTap = performance.now(); hover = p; act(p); return; }
   touchMode = true;
   if (isItem(tool)) { if (armed && hover && Math.hypot(p.x - hover.x, p.z - hover.z) < 1.6) act(hover); else { hover = p; armed = true; refresh(); hint(); } } else { hover = p; act(p); }
@@ -237,6 +238,96 @@ function stopTour() { tour = null; document.body.classList.remove('touring'); $(
 $('#tour').onclick = (e) => { e.stopPropagation(); tour ? stopTour() : startTour(); };
 canvas.addEventListener('pointerdown', () => { if (tour) stopTour(); }, true);
 
+// ---------- building together ----------
+const canon = (v) => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
+const article = (w) => (/^[aeiou]/i.test(w) ? 'an ' : 'a ') + w;
+function describe(ops) {
+  const adds = ops.filter((o) => o.t === 'item+');
+  if (adds.length > 2 && adds.every((o) => DEF[o.v[0]] && DEF[o.v[0]].nat)) return 'planted a grove';
+  const o = ops[0]; if (!o) return '';
+  if (o.t === 'item+') return 'placed ' + article(DEF[o.v[0]] ? DEF[o.v[0]].label.toLowerCase() : 'piece');
+  if (o.t === 'item-') return 'removed a piece';
+  if (o.t === 'road+') return 'drew ' + article(DEF[o.v[0]] ? DEF[o.v[0]].label.toLowerCase() : 'lane');
+  if (o.t === 'road-') return 'took up a lane';
+  if (o.t.startsWith('stroke')) return 'shaped the land';
+  if (o.t === 'clear') return 'cleared the village';
+  return 'changed the village';
+}
+let noteT = 0;
+function note(text) { const n = $('#note'); n.textContent = text; n.classList.add('on'); clearTimeout(noteT); noteT = setTimeout(() => n.classList.remove('on'), 3200); }
+
+// a soft ring and name tag where your partner is working
+const markers = new Map();
+function nameTag(name, color) {
+  const t = tex(256, 64, (x, w, h) => { x.clearRect(0, 0, w, h); x.fillStyle = 'rgba(9,17,33,.78)'; x.beginPath(); x.roundRect(4, 8, w - 8, h - 16, 24); x.fill(); x.fillStyle = color; x.beginPath(); x.arc(30, h / 2, 9, 0, PI * 2); x.fill(); x.fillStyle = '#f4f7fb'; x.font = 'bold 28px Nunito, sans-serif'; x.textBaseline = 'middle'; x.fillText(name.slice(0, 12), 50, h / 2 + 1); }, { wrap: false, alpha: true });
+  const m = new StandardMaterial('tag', scene); m.disableLighting = true; m.emissiveTexture = t; m.opacityTexture = t; m.backFaceCulling = false; m.fogEnabled = false; return m;
+}
+function markerFor(p) {
+  let mk = markers.get(p.id); if (mk && mk.name === p.name) return mk; if (mk) { mk.ring.dispose(); mk.tag.dispose(); }
+  const ring = MeshBuilder.CreateTorus('pring', { diameter: 1.6, thickness: 0.07, tessellation: 40 }, scene); const rm = new StandardMaterial('pringm', scene); rm.disableLighting = true; rm.emissiveColor = Color3.FromHexString(p.color); rm.alpha = 0.9; ring.material = rm; ring.isPickable = false;
+  const tag = MeshBuilder.CreatePlane('ptag', { width: 1.6, height: 0.4 }, scene); tag.material = nameTag(p.name, p.color); tag.billboardMode = Mesh.BILLBOARDMODE_ALL; tag.isPickable = false; tag.renderingGroupId = 1; glow.addExcludedMesh(tag);
+  mk = { ring, tag, name: p.name, x: p.x, z: p.z, tx: p.x, tz: p.z, seen: time }; markers.set(p.id, mk); return mk;
+}
+function updateMarkers(dt) {
+  for (const [id, mk] of markers) {
+    mk.x += (mk.tx - mk.x) * Math.min(1, dt * 6); mk.z += (mk.tz - mk.z) * Math.min(1, dt * 6); const y = hAt(mk.x, mk.z);
+    const fade = Math.max(0, Math.min(1, 1 - (time - mk.seen - 10) / 3)); if (fade <= 0 || !T.session) { mk.ring.dispose(); mk.tag.dispose(); markers.delete(id); continue; }
+    mk.ring.position.set(mk.x, y + 0.14, mk.z); mk.ring.scaling.setAll(1 + 0.06 * Math.sin(time * 3)); mk.ring.material.alpha = 0.9 * fade;
+    mk.tag.position.set(mk.x, y + 1.6, mk.z); mk.tag.visibility = fade;
+  }
+}
+
+function setupTogether() {
+  const panel = $('#together'), btn = $('#tg-open');
+  const show = (id) => { ['tg-solo', 'tg-shared'].forEach((k) => ($('#' + k).hidden = k !== id)); };
+  const msg = (t) => ($('#tg-msg').textContent = t || '');
+  const myName = () => $('#tg-name').value.trim() || (T.session && T.session.name) || '';
+  try { $('#tg-name').value = localStorage.getItem('xv-name') || ''; } catch (e) { /* private mode */ }
+  const inviteLink = () => { const s = T.session; const u = new URL(location.href); u.hash = 'join=' + s.code + '&from=' + encodeURIComponent(s.name); return u.toString(); };
+  const fmt = (c) => c.slice(0, 4) + ' ' + c.slice(4);
+  function render() {
+    const s = T.session; btn.setAttribute('aria-pressed', !!s);
+    if (!s) { show('tg-solo'); return; }
+    show('tg-shared');
+    $('#tg-title').textContent = s.partner ? `${s.name} & ${s.partner}'s village` : `${s.name}'s shared village`;
+    $('#tg-who').textContent = s.partner ? (T.partnerOnline ? `${s.partner} is here with you now.` : `${s.partner} isn't in the village right now. Everything you build is saved for them.`) : 'Waiting for your partner to join. Send them the invite, or have them tap Together → Join and type the code.';
+    $('#tg-code-show').textContent = fmt(s.code); $('#tg-link').textContent = inviteLink();
+  }
+  const open = () => { msg(''); render(); panel.hidden = false; };
+  const close = () => { panel.hidden = true; };
+  btn.onclick = open; $('#tg-close').onclick = close; panel.onclick = (e) => { if (e.target === panel) close(); };
+  const busy = async (b, fn) => { const label = b.textContent; b.disabled = true; b.textContent = 'One moment…'; try { await fn(); } catch (e) { msg(errorText(e)); } finally { b.disabled = false; b.textContent = label; } };
+  const remember = () => { try { localStorage.setItem('xv-name', myName()); } catch (e) { /* ignore */ } };
+  $('#tg-start').onclick = (e) => busy(e.currentTarget, async () => { if (!myName()) { $('#tg-name').focus(); return msg('Add your name first.'); } remember(); await createCouple(myName(), serialize()); render(); });
+  $('#tg-join').onclick = (e) => busy(e.currentTarget, async () => { const c = $('#tg-code').value.replace(/[^a-z0-9]/gi, ''); if (!myName()) { $('#tg-name').focus(); return msg('Add your name first.'); } if (c.length !== 8) return msg('The couple code is 8 letters and numbers.'); remember(); await joinCouple(c, myName()); history.replaceState(null, '', location.pathname); render(); close(); note('Welcome to your shared village'); });
+  $('#tg-share').onclick = async () => { const s = T.session; const text = `Come build our Christmas village with me. Open the link, or tap Together → Join and use code ${fmt(s.code)}.`; try { if (navigator.share) await navigator.share({ title: 'Christmas Village', text, url: inviteLink() }); else { await navigator.clipboard.writeText(text + ' ' + inviteLink()); msg('Invite copied.'); } } catch (e) { /* share sheet closed */ } };
+  $('#tg-copy').onclick = async () => { try { await navigator.clipboard.writeText(T.session.code); msg('Code copied.'); } catch (e) { msg('Copy the code above by hand.'); } };
+  $('#tg-leave').onclick = async () => { await leave(); render(); close(); note('Back in your own village'); };
+
+  initTogether({
+    onSession(sess, village, fresh) {
+      useStore(sess.room);
+      if (village && (fresh || canon(village) !== canon(serialize()))) { load(village, false); W.undo = []; placeMist(); save(); stat(); refresh(); }
+      render();
+    },
+    onCatchUp(village) { if (canon(village) !== canon(serialize())) { load(village, false); placeMist(); save(); stat(); refresh(); } },
+    onRemote(ops, name) { ops.forEach((o) => applyOp(o, true)); if (touchesLand(ops)) placeMist(); save(); stat(); refresh(); const d = describe(ops); if (d) note(`${name} ${d}`); },
+    onCursor(p) { const mk = markerFor(p); mk.tx = p.x; mk.tz = p.z; mk.seen = time; },
+    onLeave() { useStore(null); const solo = loadSaved(); load(solo && solo.items ? solo : DEFAULT, false); W.undo = []; placeMist(); stat(); refresh(); },
+    onStatus() { render(); const s = T.session, el = $('#tg-status'); if (!s) { el.textContent = ''; el.hidden = true; return; } el.hidden = false; el.textContent = pending() ? 'Saving…' : s.partner ? (T.partnerOnline ? `● Building with ${s.partner}` : `Shared with ${s.partner}`) : 'Shared village · waiting for your partner'; el.classList.toggle('live', !!(s.partner && T.partnerOnline)); },
+    onMessage(t) { note(t); },
+  });
+
+  // invite links look like #join=CODE&from=Name
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get('join')) {
+    const c = h.get('join'), from = h.get('from');
+    if (T.session && T.session.code === c.toUpperCase()) history.replaceState(null, '', location.pathname);
+    else { $('#tg-code').value = c; open(); msg(from ? `${from} invited you to build together. Add your name and tap Join.` : 'Add your name and tap Join.'); }
+  }
+  resume();
+}
+
 // ---------- loop ----------
 const ease = (t) => { const c = 1.70158; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
 let lastSpawn = 0, time = 0;
@@ -259,20 +350,23 @@ scene.onBeforeRenderObservable.add(() => {
   if (time - lastSpawn > 0.6) { lastSpawn = time; const want = popTarget(); if (W.folk.length < want) { spawn(); stat(); } else if (W.folk.length > want) { W.folk.pop().g.dispose(); stat(); } }
   W.folk.forEach((f) => { if (f.g.scaling.x < 1) f.g.scaling.setAll(Math.max(0.01, Math.min(1, (time - f.t) / 0.5))); walk(f, dt, time); });
   W.sleighs.forEach((s) => { if (s.g.isEnabled()) walk(s, dt, time); });
-  syncDogs(); walkDogs(dt, time); updateBirds(dt); updateTour(dt);
+  syncDogs(); walkDogs(dt, time); updateBirds(dt); updateTour(dt); updateMarkers(dt);
   if (W.shadowDirty || anim) { shadowMap.resetRefreshCounter(); W.shadowDirty = false; }
 });
 
 // ---------- start ----------
+const sess = savedSession();
+if (sess && sess.room) useStore(sess.room);
 const saved = loadSaved();
-load(saved && saved.items ? saved : DEFAULT, false);
+load(saved && saved.items ? saved : sess && sess.room ? { items: {}, roads: {}, strokes: {} } : DEFAULT, false);
 if (!(saved && saved.items)) save();
 for (let i = 0; i < Math.min(popTarget(), 30); i++) spawn(true);
 setTool('stone'); stat(); placeMist();
 $('#load').remove();
 engine.runRenderLoop(() => scene.render());
 addEventListener('resize', () => engine.resize());
-window.__village = { scene, W, camera };
+window.__village = { scene, W, camera, T };
+setupTogether();
 
 // ---------- installable web app ----------
 if ('serviceWorker' in navigator && import.meta.env.PROD) addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
