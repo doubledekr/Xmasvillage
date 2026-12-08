@@ -10,7 +10,9 @@ Lay out a snowy village on rolling hills: draw cobbled roads, footpaths, fences 
 - **Villages:** keep as many villages as you like. **Villages** lists the ones on this phone and, when you build together, the ones you share. Open any of them, rename the one you're in, start a new one on this phone or shared, share a copy of a private village with your partner (or keep a private copy of a shared one), and delete the ones you're done with.
 - **The tray** is sorted into tabs: Homes, Shops, Town square, Street life, Lanes & water, Nature & land. **Remove** sits on its own at the end.
 - **Place a piece:** pick it, then tap the ground to preview and tap again to place (one click on desktop). Trees plant with a single tap, right up to the edge of the woods. Buildings, street pieces and lanes clear any trees in their way (Undo puts them back). Buildings turn to face the nearest road; **Rotate** (or `R`) turns them further. If a spot won't work, the hint says why.
-- **No two buildings alike:** each new cottage, shop or inn gets its own walls, roof, trim, height, windows and extras (dormers, bays, porches, upper floors, hanging signs, names), chosen to look least like the ones already in town.
+- **No two buildings alike:** each new building gets its own walls, roof form (gable, hip, gambrel), pitch, trim, windows and extras (dormers, bay windows, porches, jettied upper floors, chimney pots, hanging signs, names), chosen to look least like the ones already in town.
+- **Homes:** cottage, stone cottage, log cabin, Nordic house, Georgian house, Victorian house with a turret, townhouses. **Shops:** every shop takes a trade (sweet shop, bakery, toymaker, bookshop, clockmaker, apothecary, florist, tailor, music, cobbler, candle maker, grocer, barber) with its own shopfront, window display and things outside; plus the tea shoppe, wine merchant, inn, post office, blacksmith and market stalls. **Town square:** town tree, bandstand, town hall, chapel, schoolhouse, windmill, rink, park, tree lot.
+- **Things tie together:** lamp posts near each other are swagged with lit garlands, market stalls are strung with bunting, the town tree sits on a cobbled square that reaches out under its stalls and benches, homes get picket fences with a gate at the walkway, and lanes meet in smooth rounded junctions.
 - **Building close:** buildings can stand shoulder to shoulder. Neighbours share one level like a terrace, get a garden wall, picket fence or hedge between them with snow drifted into the gap, and houses facing each other across a lane sometimes string lights or bunting between them.
 - **Draw a lane, fence, wall or stream:** tap points along the way, then **Done** (double-click or `Enter` on desktop). Ends snap onto lanes that are already there. Where a road or path crosses a stream it gets a stone bridge.
 - **Shape the land:** Raise land / Lower land.
@@ -40,6 +42,10 @@ The shared villages live in Supabase (tables `xv_couples`, `xv_members`, `xv_vil
 - **Desktop Chrome / Edge:** the **Install** button, or the install icon in the address bar.
 
 It runs full screen and works offline after the first visit.
+
+## Look
+
+Physically based materials throughout, with normal maps worked out from the painted textures, light from the night sky itself, moonlight shadows, warm lamps, ambient occlusion on desktop, exponential fog and filmic tone mapping. Conifers are layered, drooping and snow-laden. See `CLAUDE.md` for the rendering and procedural rules.
 
 ## Developing
 

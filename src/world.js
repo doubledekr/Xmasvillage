@@ -1,7 +1,7 @@
 // The village world: terrain, lanes, placed pieces, townsfolk, sleighs, smoke and saving.
 import { Color4, Matrix, Mesh, MeshBuilder, ParticleSystem, Quaternion, StandardMaterial, Color3, Vector3, VertexBuffer, VertexData, Curve3 } from './bjs.js';
-import { K, PI, V, rng, vnoise, ss, colorize, bake, glowTex, jit } from './kit.js';
-import { buildPiece, templates, person, sleigh, buildDecor, DECOR, dog, styleDistance } from './models.js';
+import { K, PI, V, rng, vnoise, ss, colorize, bake, glowTex, jit, P, normalOf, tex } from './kit.js';
+import { buildPiece, templates, person, sleigh, buildDecor, DECOR, dog, styleDistance, tradeOf } from './models.js';
 
 export const LIM = 28;
 export const DEF = {
@@ -21,6 +21,14 @@ export const DEF = {
   chestnut: { label: 'Chestnut cart', sw: '#2c4a36', r: 0.75, street: 1, deco: 'vendor' },
   treelot: { label: 'Tree lot', sw: '#1f553b', r: 1.75 },
   carolers: { label: 'Carolers', sw: '#c8323c', r: 0.9, street: 1 },
+  cabin: { label: 'Log cabin', sw: '#6b4a2e', r: 1.2, foot: [1.6, 1.3], hit: [-1.0, 1.0, -0.85, 1.45], plinth: 1, pop: 2, door: 0.25, deco: 'house' },
+  nordic: { label: 'Nordic house', sw: '#8a2f2a', r: 1.1, foot: [1.4, 1.2], hit: [-1.15, 0.8, -0.75, 0.75], plinth: 1, pop: 2, door: 0, deco: 'house' },
+  georgian: { label: 'Georgian house', sw: '#8e3b2b', r: 1.4, foot: [1.9, 1.3], hit: [-1.0, 1.0, -0.72, 1.0], plinth: 1, pop: 3, door: 0, deco: 'house' },
+  victorian: { label: 'Victorian house', sw: '#8a5a8c', r: 1.3, foot: [1.6, 1.35], hit: [-1.05, 1.05, -0.78, 1.15], plinth: 1, pop: 3, door: 0.25, deco: 'house' },
+  school: { label: 'Schoolhouse', sw: '#a0523a', r: 1.35, foot: [1.4, 2.0], hit: [-0.8, 0.8, -1.1, 1.35], plinth: 1, pop: 2, door: 0, deco: 'civic' },
+  post: { label: 'Post office', sw: '#c8323c', r: 1.4, foot: [1.8, 1.4], hit: [-1.12, 1.35, -0.8, 1.05], plinth: 1, pop: 2, door: -0.4, deco: 'shop' },
+  smithy: { label: 'Blacksmith', sw: '#5a3d26', r: 1.3, foot: [1.8, 1.3], hit: [-1.05, 1.05, -0.85, 1.25], plinth: 1, pop: 1, door: 0.3, deco: 'shop' },
+  windmill: { label: 'Windmill', sw: '#e8e2d6', r: 1.1, foot: [1.5, 1.5], hit: [-0.85, 0.85, -0.85, 1.0], plinth: 1, pop: 1, door: 0, deco: 'house' },
   rink: { label: 'Ice rink', sw: '#bfe3f2', r: 2.3, foot: [3.6, 3], hit: [-1.98, 1.98, -1.65, 1.65], plinth: 'snow', flat: 1, deco: 'rink' },
   stall: { label: 'Market stall', sw: '#c8323c', r: 0.95, street: 1, deco: 'vendor' },
   park: { label: 'Park', sw: '#e8eef7', r: 1.3, deco: 'park' },
@@ -39,7 +47,7 @@ export const DEF = {
   raise: { label: 'Raise land', sw: '#dfe7f3', tool: 1 }, lower: { label: 'Lower land', sw: '#7f8fa8', tool: 1 },
   erase: { label: 'Remove', tool: 1 },
 };
-export const GROUPS = [['Homes', ['cottage', 'stone', 'townhouses']], ['Shops', ['shop', 'tea', 'wine', 'inn', 'stall']], ['Town square', ['bigtree', 'gazebo', 'townhall', 'chapel', 'rink', 'park', 'treelot']],
+export const GROUPS = [['Homes', ['cottage', 'stone', 'cabin', 'nordic', 'georgian', 'victorian', 'townhouses']], ['Shops', ['shop', 'tea', 'wine', 'inn', 'post', 'smithy', 'stall']], ['Town square', ['bigtree', 'gazebo', 'townhall', 'chapel', 'school', 'windmill', 'rink', 'park', 'treelot']],
   ['Street life', ['lamp', 'lights', 'bunting', 'cocoa', 'chestnut', 'carolers', 'bench', 'snowman']], ['Lanes & water', ['road', 'path', 'fence', 'wall', 'stream']], ['Nature & land', ['pine', 'bare', 'birch', 'grove', 'raise', 'lower']]];
 export const LANE = (k) => k === 'road' || k === 'path' || k === 'walk';
 export const halfW = (k) => ({ road: 1.15, path: 0.55, walk: 0.32, fence: 0.12, wall: 0.2, stream: 0.55 })[k];
@@ -133,10 +141,10 @@ let ground, forest = [];
 const fdata = [];
 export function makeTerrain() {
   ground = MeshBuilder.CreateGround('ground', { width: 120, height: 120, subdivisions: 120, updatable: true }, K.scene);
-  const m = new StandardMaterial('snowground', K.scene); m.diffuseColor = new Color3(1, 1, 1); m.specularColor = new Color3(0.1, 0.11, 0.14); m.specularPower = 40; ground.material = m;
+  const sn = tex(256, 256, (x, w, h) => { const r = rng(91); x.fillStyle = '#ffffff'; x.fillRect(0, 0, w, h); for (let i = 0; i < 1800; i++) { const v = 240 + ((r() * 15) | 0); x.fillStyle = `rgb(${v},${v},${Math.min(255, v + 6)})`; x.beginPath(); x.arc(r() * w, r() * h, 1 + r() * 5, 0, 7); x.fill(); } }); sn.uScale = sn.vScale = 30; const m = P('snowground', { color: '#ffffff', tex: sn, rough: 0.58, bump: normalOf(sn, 1.2), bumpLevel: 0.3 }); ground.material = m;
   ground.receiveShadows = true; K.ground = ground;
   const r = rng(9); for (let i = 0; i < 360; i++) { const a = r() * PI * 2, d = 31 + Math.pow(r(), 0.7) * 26; fdata.push([Math.cos(a) * d, Math.sin(a) * d, 1 + r() * 1.8, r() * PI, 1 + r() * 0.4]); }
-  const T = templates(); forest = [T.pine.clone('forestA'), T.spruce.clone('forestB')]; forest.forEach((f) => { f.setEnabled(true); f.isPickable = false; caster(f); });
+  const T = templates(); forest = [T.pine[1].clone('forestA'), T.spruce[0].clone('forestB')]; forest.forEach((f) => { f.setEnabled(true); f.isPickable = false; caster(f); });
   return ground;
 }
 function updateTerrain() {
@@ -181,13 +189,38 @@ function strip(ps, cols, fn, mat) {
   const vd = new VertexData(); vd.positions = pos; vd.indices = idx; vd.normals = nrm; vd.uvs = uv;
   const m = new Mesh('strip', K.scene); vd.applyToMesh(m); m.material = mat; m.isPickable = false; return m;
 }
-export function ribbon(kind, pts, mat) {
-  const w = halfW(kind), m = strip(samples(pts, 0.4), [-w, -w / 2, 0, w / 2, w], (x, z) => hAt(x, z) + (kind === 'road' ? 0.08 : kind === 'path' ? 0.07 : 0.065), mat || (kind === 'road' ? K.mats.ROAD : kind === 'path' ? K.mats.PATH : K.mats.WALK));
+export const laneY = (kind) => (kind === 'road' ? 0.08 : kind === 'path' ? 0.07 : 0.065);
+export function ribbon(kind, pts, mat, lift = 0) {
+  const w = halfW(kind), m = strip(samples(pts, 0.4), [-w, -w / 2, 0, w / 2, w], (x, z) => hAt(x, z) + laneY(kind) + lift, mat || (kind === 'road' ? K.mats.ROAD : kind === 'path' ? K.mats.PATH : K.mats.WALK));
   const uv = m.getVerticesData(VertexBuffer.UVKind); for (let i = 1; i < uv.length; i += 2) uv[i] /= w * 2; m.setVerticesData(VertexBuffer.UVKind, uv);
   m.alphaIndex = kind === 'road' ? 2 : kind === 'path' ? 1 : 0; m.receiveShadows = true; return m;
 }
+// a rounded apron where a lane meets another, so junctions flare smoothly instead of ending square
+function apron(cx, cz, rad, y0, mat, tile) {
+  const pos = [], uv = [], idx = [], RN = 4, SN = 28;
+  pos.push(cx, hAt(cx, cz) + y0, cz); uv.push(cx / tile, cz / tile);
+  for (let i = 1; i <= RN; i++) for (let j = 0; j < SN; j++) { const a = (j / SN) * PI * 2, rr = (rad * i) / RN, x = cx + Math.cos(a) * rr, z = cz + Math.sin(a) * rr; pos.push(x, hAt(x, z) + y0, z); uv.push(x / tile, z / tile); }
+  for (let j = 0; j < SN; j++) idx.push(0, 1 + ((j + 1) % SN), 1 + j);
+  for (let i = 1; i < RN; i++) for (let j = 0; j < SN; j++) { const a = 1 + (i - 1) * SN + j, b = 1 + (i - 1) * SN + ((j + 1) % SN), c = a + SN, d = b + SN; idx.push(a, b, c, b, d, c); }
+  let nrm = []; VertexData.ComputeNormals(pos, idx, nrm); if (nrm[1] < 0) { for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; } nrm = []; VertexData.ComputeNormals(pos, idx, nrm); }
+  const vd = new VertexData(); vd.positions = pos; vd.indices = idx; vd.normals = nrm; vd.uvs = uv;
+  const m = new Mesh('apron', K.scene); vd.applyToMesh(m); m.material = mat; m.isPickable = false; m.receiveShadows = true; return m;
+}
+function junctions(rd) {
+  const out = [], ps = rd.s, w = halfW(rd.kind), mat = rd.kind === 'road' ? K.mats.ROAD : rd.kind === 'path' ? K.mats.PATH : K.mats.WALK;
+  for (const end of [0, ps.length - 1]) {
+    const e = ps[end]; let best = null;
+    for (const o of W.roads) { if (o === rd || !LANE(o.kind)) continue; for (const q of o.s) { const d = Math.hypot(q.x - e.x, q.z - e.z); if (d < halfW(o.kind) + 0.35 && (!best || d < best.d)) best = { d, o }; } }
+    if (!best) continue;
+    // centre the apron where this lane reaches the edge of the one it joins
+    const reach = Math.max(0, halfW(best.o.kind) - best.d), step = end ? -1 : 1; let i = end, acc = 0;
+    while (acc < reach && i + step >= 0 && i + step < ps.length) { acc += Math.hypot(ps[i + step].x - ps[i].x, ps[i + step].z - ps[i].z); i += step; }
+    out.push(apron(ps[i].x, ps[i].z, w + 0.5, laneY(rd.kind) - 0.004, mat, w * 2));
+  }
+  return out;
+}
 function laneMesh(rd) {
-  const meshes = [ribbon(rd.kind, rd.pts)], w = halfW(rd.kind), ps = samples(rd.pts, 0.4), k = rd.kind === 'road' ? 1 : rd.kind === 'path' ? 0.7 : 0.4;
+  const meshes = [ribbon(rd.kind, rd.pts, null, (numSeed(rd.id) % 7) * 0.0012), ...(rd.kind === 'walk' ? [] : junctions(rd))], w = halfW(rd.kind), ps = samples(rd.pts, 0.4), k = rd.kind === 'road' ? 1 : rd.kind === 'path' ? 0.7 : 0.4;
   const blocked = (x, z) => { const gx = Math.floor(x / 2), gz = Math.floor(z / 2); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const l = laneGrid.get((gx + i) * 1000 + gz + j); if (l) for (const q of l) if (q.rd !== rd && Math.abs(q.x - x) < q.lim && Math.abs(q.z - z) < q.lim && Math.hypot(q.x - x, q.z - z) < q.lim) return true; } return false; };
   [-1, 1].forEach((sd) => {
     const H = [0, 0.17, 0.13, 0].map((v) => v * k), cols = [0, 0.18, 0.4, 0.62].map((o) => sd * (w - 0.05 + o)), cache = new Map();
@@ -221,7 +254,7 @@ function wallMesh(rd) {
 }
 let WATER = null;
 function streamMesh(rd) {
-  if (!WATER) { WATER = new StandardMaterial('water', K.scene); WATER.diffuseColor = Color3.FromHexString('#142636'); WATER.specularColor = new Color3(0.7, 0.65, 0.55); WATER.specularPower = 120; WATER.emissiveColor = Color3.FromHexString('#07111c'); WATER.zOffset = -2; }
+  if (!WATER) { WATER = P('water', { color: '#0e1c28', rough: 0.04, emissive: '#050c14' }); WATER.zOffset = -2; }
   const ps = samples(rd.pts, 0.4), w = halfW('stream'), bed = rd.bed || ps.map((p) => hAt(p.x, p.z) - 0.45), out = [], r = rng(numSeed(rd.id) * 3 + 2), sc = K.scene;
   const water = strip(ps, [-w - 0.25, -w * 0.5, 0, w * 0.5, w + 0.25], (x, z, k, i) => bed[Math.min(i, bed.length - 1)] + 0.24, WATER); water.receiveShadows = true; out.push(water);
   // icy rims, snowy banks and stones
@@ -298,6 +331,35 @@ const RECIPES = {
   rink: [['bench', 0.6, 1, 2, 'side'], ['snowman', 0.4, 1, 1, 'side'], ['lanternPost', 0.4, 1, 1, 'front']],
   park: [['bush', 0.7, 1, 3, 'side back'], ['snowballs', 0.5, 1, 1, 'front side'], ['snowfamily', 0.3, 1, 1, 'side'], ['birdhouse', 0.3, 1, 1, 'side']],
 };
+// what stands outside particular trades and kinds of house: [prop, chance, min, max, where, fillers placed round it]
+const H = RECIPES.house, SH = RECIPES.shop;
+const TRADE_REC = {
+  sweets: [['bollard', 0.8, 2, 2, 'door'], ['sign', 0.7, 1, 1, 'front'], ['crates', 0.5, 1, 1, 'side front', ['presents']], ['snowman', 0.3, 1, 1, 'side']],
+  bakery: [['bistro', 0.85, 1, 2, 'front side', ['sign']], ['flour', 0.6, 1, 1, 'side', ['crates']], ['planter', 0.5, 1, 2, 'door']],
+  toys: [['nutcracker', 0.9, 2, 2, 'door'], ['wagon', 0.7, 1, 1, 'front side', ['presents']], ['snowman', 0.3, 1, 1, 'side']],
+  books: [['bookcart', 0.8, 1, 1, 'front side', ['crates']], ['bench', 0.4, 1, 1, 'front'], ['planter', 0.4, 1, 2, 'door']],
+  clocks: [['streetclock', 0.9, 1, 1, 'front'], ['sign', 0.5, 1, 1, 'front'], ['planter', 0.5, 1, 2, 'door']],
+  apothecary: [['herbs', 0.8, 1, 2, 'front side', ['barrel']], ['potTree', 0.5, 1, 2, 'door']],
+  florist: [['wreathrack', 0.9, 1, 1, 'front side', ['potTree']], ['potTree', 0.7, 1, 2, 'door'], ['bush', 0.5, 1, 2, 'side']],
+  tailor: [['planter', 0.7, 2, 2, 'door'], ['bench', 0.4, 1, 1, 'front'], ['lanternPost', 0.4, 1, 1, 'front']],
+  music: [['sign', 0.6, 1, 1, 'front'], ['planter', 0.6, 1, 2, 'door'], ['bench', 0.4, 1, 1, 'front']],
+  cobbler: [['barrel', 0.7, 1, 2, 'side', ['woodpile']], ['woodpile', 0.6, 1, 1, 'side back'], ['sign', 0.5, 1, 1, 'front']],
+  candles: [['lanternPost', 0.8, 2, 2, 'door'], ['crates', 0.6, 1, 1, 'side', ['sack']]],
+  grocer: [['barrel', 0.8, 1, 2, 'front side', ['sack', 'milkcans']], ['crates', 0.8, 1, 2, 'front side', ['sack']], ['wagon', 0.3, 1, 1, 'side']],
+  barber: [['planter', 0.6, 2, 2, 'door'], ['bench', 0.5, 1, 1, 'front'], ['sign', 0.4, 1, 1, 'front']],
+};
+const TYPE_REC = {
+  cabin: [['chopblock', 0.8, 1, 1, 'side front', ['woodpile']], ['toboggan', 0.6, 1, 1, 'front side'], ['firepit', 0.4, 1, 1, 'front side'], ['snowman', 0.4, 1, 1, 'front side'], ['smallPine', 0.6, 1, 2, 'side back']],
+  nordic: [['kicksled', 0.8, 1, 1, 'door'], ['feeder', 0.6, 1, 1, 'side front'], ['skis', 0.5, 1, 1, 'side'], ['woodpile', 0.6, 1, 1, 'side back'], ['snowman', 0.4, 1, 1, 'front side'], ['bush', 0.6, 1, 2, 'side']],
+  georgian: [['urn', 0.9, 2, 2, 'door'], ['bush', 0.9, 2, 3, 'front side'], ['lanternPost', 0.5, 1, 1, 'front'], ['snowman', 0.3, 1, 1, 'side']],
+  victorian: [['urn', 0.6, 1, 2, 'door'], ['bush', 0.8, 2, 3, 'side front'], ['sled', 0.4, 1, 1, 'front side'], ['snowman', 0.5, 1, 1, 'front side'], ['rainbarrel', 0.4, 1, 1, 'side back']],
+  school: [['sled', 0.8, 2, 3, 'front side'], ['snowman', 0.7, 1, 2, 'front side'], ['snowballs', 0.6, 1, 2, 'front side'], ['woodpile', 0.5, 1, 1, 'side back']],
+  post: [['crates', 0.6, 1, 2, 'side', ['presents', 'sack']], ['bench', 0.4, 1, 1, 'front'], ['lanternPost', 0.5, 1, 1, 'front']],
+  smithy: [['wheel', 0.8, 1, 2, 'side front', ['barrel']], ['woodpile', 0.6, 1, 1, 'side back'], ['haybale', 0.5, 1, 1, 'side']],
+  windmill: [['flour', 0.8, 1, 2, 'door', ['sack']], ['millstone', 0.7, 1, 1, 'side front'], ['haybale', 0.5, 1, 2, 'side back'], ['wheelbarrow', 0.4, 1, 1, 'side']],
+  inn: [['luggage', 0.6, 1, 1, 'door'], ...RECIPES.inn],
+};
+TYPE_REC.stone = [['wheelbarrow', 0.4, 1, 1, 'side back', ['woodpile']], ...H]; TYPE_REC.cottage = H; void SH;
 function spot(zone, w, fd, door, r, i) {
   if (zone === 'door') return [door + (i % 2 ? 0.45 : -0.45) + (r() - 0.5) * 0.06, fd / 2 + 0.22];
   if (zone === 'front') { let x; do x = (r() - 0.5) * (w + 0.6); while (Math.abs(x - door) < 0.55); return [x, fd / 2 + 0.3 + r() * 0.6]; }
@@ -306,21 +368,26 @@ function spot(zone, w, fd, door, r, i) {
 }
 export function decorate(it) {
   if (it.decor) { it.decor.dispose(); it.decor = null; }
-  const d = DEF[it.type], rec = RECIPES[d.deco]; if (!rec) return;
+  const d = DEF[it.type], rec = TYPE_REC[it.type] || (it.type === 'shop' ? TRADE_REC[tradeOf(it.sd).key] : null) || RECIPES[d.deco]; if (!rec && !TIED[it.type]) return;
   const r = rng(it.sd * 7 + 11), [w, fd] = footOf(d), door = d.door || 0, placed = [], root = new (it.root.constructor)('decor', K.scene);
   root.metadata = {};
-  const rootY = it.root.position.y, links = neighbourLinks(it, root, r, rootY);
-  for (const [kind, prob, lo, hi, zones] of rec) {
+  const rootY = it.root.position.y, links = neighbourLinks(it, root, r, rootY); ties(it, root, rootY, links, r);
+  const fits = (lx, lz, rad) => { const [x, z] = toWorld(it, lx, lz);
+    if (Math.abs(x) > LIM || Math.abs(z) > LIM) return null;
+    if (placed.some((q) => Math.hypot(q[0] - x, q[1] - z) < q[2] + rad)) return null;
+    if (W.items.some((o) => o !== it && Math.abs(o.x - x) < 5 && Math.abs(o.z - z) < 5 && clearOf(o, x, z) < rad)) return null;
+    if (links.some(([ax, az, bx, bz]) => segDist(x, z, ax, az, bx, bz) < rad + 0.15)) return null;
+    if (W.roads.some((rd) => rd.s.some((p) => Math.abs(p.x - x) < 2 && Math.abs(p.z - z) < 2 && Math.hypot(p.x - x, p.z - z) < halfW(rd.kind) + rad + 0.05))) return null;
+    return [x, z]; };
+  const put = (kind, lx, lz, x, z, ry) => { const g = buildDecor(kind, r); g.parent = root; g.position.set(lx, hAt(x, z) - rootY - 0.02, lz); g.rotation.y = ry; placed.push([x, z, DECOR[kind].rad, kind]); };
+  for (const [kind, prob, lo, hi, zones, fillers] of rec || []) {
     if (r() > prob) continue; const n = lo + ((r() * (hi - lo + 1)) | 0), zl = zones.split(' '), rad = DECOR[kind].rad;
     for (let i = 0; i < n; i++) for (let tries = 0; tries < 6; tries++) {
-      const [lx, lz] = spot(zl[(r() * zl.length) | 0], w, fd, door, r, i), [x, z] = toWorld(it, lx, lz);
-      if (Math.abs(x) > LIM || Math.abs(z) > LIM) continue;
-      if (placed.some((q) => Math.hypot(q[0] - x, q[1] - z) < q[2] + rad)) continue;
-      if (W.items.some((o) => o !== it && Math.abs(o.x - x) < 5 && Math.abs(o.z - z) < 5 && clearOf(o, x, z) < rad)) continue;
-      if (links.some(([ax, az, bx, bz]) => segDist(x, z, ax, az, bx, bz) < rad + 0.15)) continue;
-      if (W.roads.some((rd) => rd.s.some((p) => Math.abs(p.x - x) < 2 && Math.abs(p.z - z) < 2 && Math.hypot(p.x - x, p.z - z) < halfW(rd.kind) + rad + 0.05))) continue;
-      const g = buildDecor(kind, r); g.parent = root; g.position.set(lx, hAt(x, z) - rootY - 0.02, lz); g.rotation.y = kind === 'customer' ? 0 : (r() - 0.5) * 1.2 + (zl.includes('door') ? 0 : r() * PI * 2);
-      placed.push([x, z, rad, kind]); break;
+      const [lx, lz] = spot(zl[(r() * zl.length) | 0], w, fd, door, r, i), at = fits(lx, lz, rad); if (!at) continue;
+      put(kind, lx, lz, at[0], at[1], kind === 'customer' || kind === 'nutcracker' || kind === 'bollard' ? 0 : (r() - 0.5) * 1.2 + (zl.includes('door') ? 0 : r() * PI * 2));
+      // a hero prop gathers one or two smaller things round it, the way clutter collects
+      if (fillers) for (let f = 0, nf = 1 + ((r() * 2) | 0); f < nf; f++) { const fk = fillers[(r() * fillers.length) | 0], fr = DECOR[fk].rad, a = r() * PI * 2, dd = rad + fr + 0.05 + r() * 0.15, flx = lx + Math.cos(a) * dd, flz = lz + Math.sin(a) * dd, fat = fits(flx, flz, fr); if (fat) put(fk, flx, flz, fat[0], fat[1], r() * PI * 2); }
+      break;
     }
   }
   const meshes = bake(root); root.parent = it.root;
@@ -335,6 +402,64 @@ export function decorateSoon(list) {
   requestAnimationFrame(step);
 }
 const neighbours = (x, z, rad) => W.items.filter((o) => Math.hypot(o.x - x, o.z - z) < rad);
+// pieces that reach out to their neighbours: lamp posts swagged together with garlands, market stalls
+// joined by bunting, a cobbled square under the town tree, picket fences with a gate in front of homes
+const TIED = { lamp: 1, stall: 1, cocoa: 1, chestnut: 1, bigtree: 1 };
+const VENDORS = { stall: 1, cocoa: 1, chestnut: 1, gazebo: 1 };
+const SQUARE = { gazebo: 1, cocoa: 1, chestnut: 1, stall: 1, carolers: 1, bench: 1, snowman: 1, park: 1, lamp: 1, treelot: 1 };
+W.plazas = [];
+function ties(it, root, rootY, links, r) {
+  const sc = K.scene, parts = [], t = it.type, loc = (x, z) => toLocal(it, x, z);
+  const line = (ax, ay, az, bx, by, bz, sag, fn) => { const [la, lza] = loc(ax, az), [lb, lzb] = loc(bx, bz), pts = []; for (let k = 0; k <= 18; k++) { const u = k / 18; pts.push(V(la + (lb - la) * u, ay - rootY + (by - ay) * u - sag * 4 * u * (1 - u), lza + (lzb - lza) * u)); } fn(pts, Math.atan2(-(lzb - lza), lb - la)); };
+  const bulb = (p, mat, k = 0.07) => { const b = MeshBuilder.CreateSphere('bl', { diameter: k, segments: 4 }, sc); b.position.copyFrom(p); b.material = mat; b.parent = root; };
+  for (const o of W.items) {
+    if (o === it || it.id > o.id || Math.abs(o.x - it.x) > 9 || Math.abs(o.z - it.z) > 9) continue;
+    const dd = Math.hypot(o.x - it.x, o.z - it.z);
+    if (t === 'lamp' && o.type === 'lamp' && dd > 2.5 && dd < 8.5) {
+      // an evergreen garland swagged between two lamp posts, with lights and red bows
+      line(it.x, it.root.position.y + 1.52, it.z, o.x, o.root.position.y + 1.52, o.z, Math.min(0.55, dd * 0.07), (pts) => {
+        const g = MeshBuilder.CreateTube('gl', { path: pts, radius: 0.035, tessellation: 5 }, sc); parts.push(colorize(g, '#2f6b3f'));
+        for (let k = 1; k < pts.length - 1; k += 2) bulb(pts[k].add(V(0, -0.035, 0)), K.mats.BULB[k % 4], 0.06);
+        [pts[0], pts[pts.length - 1]].forEach((p) => { const b = MeshBuilder.CreateBox('bw', { width: 0.1, height: 0.07, depth: 0.03 }, sc); b.position.copyFrom(p); parts.push(colorize(b, '#c8323c')); });
+      });
+    } else if (VENDORS[t] && VENDORS[o.type] && dd > 1.8 && dd < 6.5) {
+      // bunting between market stalls
+      line(it.x, it.root.position.y + 1.6, it.z, o.x, o.root.position.y + (o.type === 'gazebo' ? 2 : 1.6), o.z, 0.3, (pts, ang) => {
+        const g = MeshBuilder.CreateTube('bt', { path: pts, radius: 0.008, tessellation: 3 }, sc); parts.push(colorize(g, '#d9d2c2'));
+        const cols = ['#c8323c', '#f1e8d6', '#2d6b4a', '#d9b25a']; for (let k = 1; k < pts.length - 1; k++) { const f = MeshBuilder.CreateCylinder('fl', { diameterTop: 0, diameterBottom: 0.14, height: 0.17, tessellation: 3 }, sc); f.position.copyFrom(pts[k]); f.position.y -= 0.09; f.rotation.set(0, ang + PI / 6, PI); f.scaling.z = 0.15; parts.push(colorize(f, cols[k % cols.length])); }
+      });
+    }
+  }
+  if (t === 'bigtree') {
+    // the town square: a cobbled circle reaching out under the stalls, bandstand and benches round the tree
+    let rad = 2.6; for (const o of W.items) if (SQUARE[o.type] && Math.abs(o.x - it.x) < 7 && Math.abs(o.z - it.z) < 7) { const d2 = Math.hypot(o.x - it.x, o.z - it.z) + DEF[o.type].r * 0.8 + 0.4; if (d2 < 7.2) rad = Math.max(rad, d2); }
+    const pos = [], uv = [], idx = [], RN = 7, SN = 48, tile = 2.3;
+    const P = (x, z) => { const [lx, lz] = loc(x, z), edge = Math.hypot(x - it.x, z - it.z) / rad; pos.push(lx, hAt(x, z) - rootY + 0.045 - (edge > 0.97 ? 0.02 : 0), lz); uv.push(x / tile, z / tile); };
+    P(it.x, it.z);
+    for (let i = 1; i <= RN; i++) for (let j = 0; j < SN; j++) { const a = (j / SN) * PI * 2, rr = (rad * i) / RN * (1 + (i === RN ? Math.sin(a * 5 + it.sd) * 0.04 : 0)); P(it.x + Math.cos(a) * rr, it.z + Math.sin(a) * rr); }
+    for (let j = 0; j < SN; j++) idx.push(0, 1 + ((j + 1) % SN), 1 + j);
+    for (let i = 1; i < RN; i++) for (let j = 0; j < SN; j++) { const a = 1 + (i - 1) * SN + j, b = 1 + (i - 1) * SN + ((j + 1) % SN), c = a + SN, d = b + SN; idx.push(a, b, c, b, d, c); }
+    let nrm = []; VertexData.ComputeNormals(pos, idx, nrm); if (nrm[1] < 0) { for (let i = 0; i < idx.length; i += 3) { const q = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = q; } nrm = []; VertexData.ComputeNormals(pos, idx, nrm); }
+    const vd = new VertexData(); vd.positions = pos; vd.indices = idx; vd.normals = nrm; vd.uvs = uv; const m = new Mesh('plaza', sc); vd.applyToMesh(m); m.material = K.mats.PATH; m.parent = root; m.receiveShadows = true; m.isPickable = false;
+    W.plazas = W.plazas.filter((p) => p.id !== it.id).concat([{ id: it.id, x: it.x, z: it.z, r: rad }]);
+  }
+  if (DEF[t].deco === 'house' && t !== 'townhouses' && r() < 0.45) {
+    // a picket fence along the front garden, with a gate where the walkway runs through
+    const h = hitOf(t), lz = h[3] + 0.75, x0 = h[0] - 0.15, x1 = h[1] + 0.15, door = DEF[t].door || 0, gap = 0.3, segs = [[x0, door - gap], [door + gap, x1]], ok = (lx) => { const [x, z] = toWorld(it, lx, lz); return Math.abs(x) < LIM && W.roads.every((rd) => rd === it.walk || rd.s.every((p) => Math.abs(p.x - x) > 1.6 || Math.abs(p.z - z) > 1.6 || Math.hypot(p.x - x, p.z - z) > halfW(rd.kind) + 0.2)) && W.items.every((o) => o === it || clearOf(o, x, z) > 0.12); };
+    let good = true; for (let lx = x0; lx <= x1 + 0.01; lx += 0.2) if (Math.abs(lx - door) > gap && !ok(lx)) { good = false; break; }
+    if (good) {
+      const col = ['#efe8da', '#e6dccb', '#4a5a4a'][(r() * 3) | 0];
+      segs.forEach(([a, b]) => { if (b - a < 0.15) return; const n = Math.max(1, Math.round((b - a) / 0.11));
+        for (let k = 0; k <= n; k++) { const lx = a + ((b - a) * k) / n, [x, z] = toWorld(it, lx, lz), y = hAt(x, z) - rootY; const pk = MeshBuilder.CreateBox('pk', { width: 0.045, height: 0.38, depth: 0.025 }, sc); pk.position.set(lx, y + 0.19, lz); parts.push(colorize(pk, col)); const tp = MeshBuilder.CreateSphere('ps', { diameter: 0.065, segments: 4 }, sc); tp.position.set(lx, y + 0.4, lz); tp.scaling.y = 0.55; parts.push(colorize(tp, '#f4f7fb')); }
+        const [ax, az] = toWorld(it, a, lz), [bx2, bz2] = toWorld(it, b, lz), ya = (hAt(ax, az) + hAt(bx2, bz2)) / 2 - rootY;
+        [0.12, 0.29].forEach((hh) => { const rl = MeshBuilder.CreateBox('rl', { width: b - a, height: 0.03, depth: 0.02 }, sc); rl.position.set((a + b) / 2, ya + hh, lz - 0.02); parts.push(colorize(rl, col)); });
+        links.push([ax, az, bx2, bz2]); });
+      [door - gap, door + gap].forEach((lx) => { const [x, z] = toWorld(it, lx, lz), y = hAt(x, z) - rootY; const gp = MeshBuilder.CreateBox('gp', { width: 0.08, height: 0.5, depth: 0.08 }, sc); gp.position.set(lx, y + 0.25, lz); parts.push(colorize(gp, col)); const c = MeshBuilder.CreateSphere('gc', { diameter: 0.12, segments: 4 }, sc); c.position.set(lx, y + 0.52, lz); c.scaling.y = 0.6; parts.push(colorize(c, '#f4f7fb')); });
+    }
+  }
+  if (parts.length) { const m = Mesh.MergeMeshes(parts, true, true); m.material = K.mats.VC; m.parent = root; }
+}
+
 function segDist(px, pz, ax, az, bx, bz) { const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2)); return Math.hypot(px - ax - dx * t, pz - az - dz * t); }
 // where two buildings stand close, join them with a garden wall, fence or hedge and let snow drift into the gap;
 // where two fronts face each other across a lane, string lights or bunting between them
@@ -474,12 +599,12 @@ export function place(t, x, z, rot, sd, anim, id) {
   W.folk.forEach((f) => { if (f.free && Math.hypot(f.g.position.x - x, f.g.position.z - z) < d.r) { const p = freePoint(); if (p) { f.g.position.copyFrom(p); f.tgt = null; } } });
   return it;
 }
-export function removeItem(it, anim) { W.items = W.items.filter((i) => i !== it); W.shadowDirty = true; const hadWalk = !!it.walk; dropWalk(it); const nb = W.loading ? [] : neighbours(it.x, it.z, DEF[it.type].r + 10); if (!W.loading && (hadWalk || graded(it.type))) { if (graded(it.type)) { regrade(); nb.forEach((o) => DEF[o.type].door != null && makeWalk(o)); } rebuildLines(it.x, it.z); buildGraph(); } if (!W.loading) { decorateSoon(nb); refreshScatter(); } [...(it.smoke || []), ...(it.sparks || [])].forEach((ps) => { ps.stop(); setTimeout(() => ps.dispose(), 5000); }); if (anim) { it.dying = W.now; W.dying.push(it); } else it.root.dispose(); }
+export function removeItem(it, anim) { W.items = W.items.filter((i) => i !== it); W.plazas = W.plazas.filter((p) => p.id !== it.id); W.shadowDirty = true; const hadWalk = !!it.walk; dropWalk(it); const nb = W.loading ? [] : neighbours(it.x, it.z, DEF[it.type].r + 10); if (!W.loading && (hadWalk || graded(it.type))) { if (graded(it.type)) { regrade(); nb.forEach((o) => DEF[o.type].door != null && makeWalk(o)); } rebuildLines(it.x, it.z); buildGraph(); } if (!W.loading) { decorateSoon(nb); refreshScatter(); } [...(it.smoke || []), ...(it.sparks || [])].forEach((ps) => { ps.stop(); setTimeout(() => ps.dispose(), 5000); }); if (anim) { it.dying = W.now; W.dying.push(it); } else it.root.dispose(); }
 W.dying = [];
 export const itemData = (i) => [i.type, +i.x.toFixed(2), +i.z.toFixed(2), +i.rot.toFixed(3), i.sd];
 export function plantGrove(cx, cz, seed, anim, idFor) {
-  const r = rng(seed), n = 10 + ((r() * 7) | 0), ids = [];
-  for (let k = 0; k < n * 6 && ids.length < n; k++) { const a = r() * PI * 2, d = Math.sqrt(r()) * 4, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, q = r(), t = q < 0.9 ? 'pine' : q < 0.97 ? 'bare' : 'birch'; if (valid(t, x, z)) { const it = place(t, x, z, null, (r() * 1e9) | 0, anim, idFor ? idFor(ids.length) : undefined); if (anim) it.born = W.now + Math.random() * 0.4; ids.push(it.id); } }
+  const r = rng(seed), n = 14 + ((r() * 8) | 0), ids = [];
+  for (let k = 0; k < n * 6 && ids.length < n; k++) { const a = r() * PI * 2, d = Math.sqrt(r()) * 4.6, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, q = r(), t = q < 0.95 ? 'pine' : q < 0.985 ? 'bare' : 'birch'; if (valid(t, x, z)) { const it = place(t, x, z, null, (r() * 1e9) | 0, anim, idFor ? idFor(ids.length) : undefined); if (anim) it.born = W.now + Math.random() * 0.4; ids.push(it.id); } }
   return ids;
 }
 
@@ -542,7 +667,7 @@ export const serialize = () => ({
 export function save() { try { localStorage.setItem(KEY, JSON.stringify(serialize())); } catch (e) { /* storage unavailable */ } }
 export function loadSaved() { try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; } }
 const entries = (v) => (Array.isArray(v) ? v.map((x) => [null, x]) : Object.entries(v || {}));
-export function load(data, anim) {
+export function load(data, anim) { W.plazas = [];
   W.loading = true;
   W.items.slice().forEach((i) => removeItem(i, anim)); W.roads.slice().forEach(dropRoad);
   W.strokes = entries(data.strokes).map(([id, s]) => [s[0], s[1], s[2], id || newId()]); computeHeights(); updateTerrain();
@@ -603,7 +728,7 @@ function scatterTemplates() {
   for (let i = 0; i < 4; i++) { const b = MeshBuilder.CreateSphere('h', { diameter: 0.14 + r() * 0.05, segments: 5 }, sc); b.position.set((r() - 0.5) * 0.14, 0.07, (r() - 0.5) * 0.14); b.scaling.y = 0.8; holly.push(colorize(b, '#1f4a2e')); }
   for (let i = 0; i < 5; i++) { const b = MeshBuilder.CreateSphere('br', { diameter: 0.035, segments: 3 }, sc); b.position.set((r() - 0.5) * 0.16, 0.1 + r() * 0.05, (r() - 0.5) * 0.16); holly.push(colorize(b, '#c8323c')); }
   const cap = MeshBuilder.CreateSphere('hc', { diameter: 0.2, segments: 5 }, sc); cap.position.y = 0.12; cap.scaling.y = 0.4; holly.push(colorize(cap, '#f4f7fb'));
-  for (let i = 0; i < 3; i++) { const b = MeshBuilder.CreateSphere('s', { diameter: 0.22 + r() * 0.08, segments: 5 }, sc); b.position.set((r() - 0.5) * 0.18, 0.1, (r() - 0.5) * 0.18); b.scaling.y = 0.75; shrub.push(colorize(b, '#4d6a55')); const c = MeshBuilder.CreateSphere('c', { diameter: 0.26, segments: 5 }, sc); c.position.set(b.position.x, 0.17, b.position.z); c.scaling.y = 0.4; shrub.push(colorize(c, '#f4f7fb')); }
+  for (let i = 0; i < 3; i++) { const b = MeshBuilder.CreateSphere('s', { diameter: 0.22 + r() * 0.08, segments: 5 }, sc); b.position.set((r() - 0.5) * 0.18, 0.1, (r() - 0.5) * 0.18); b.scaling.y = 0.75; shrub.push(colorize(b, '#55745d')); const c = MeshBuilder.CreateSphere('c', { diameter: 0.29, segments: 6 }, sc); c.position.set(b.position.x, 0.15, b.position.z); c.scaling.y = 0.55; shrub.push(colorize(c, '#f4f7fb')); }
   const pts = [], q = rng(77);
   for (let i = 0; i < 1500; i++) { const x = (q() - 0.5) * 2 * (LIM + 2), z = (q() - 0.5) * 2 * (LIM + 2), n = vnoise(x * 0.16 + 4, z * 0.16), k = q(); if (n < 0 && k < 0.8) continue; const t = k < 0.8 ? 0 : k < 0.92 ? 1 : 2; pts.push([x, z, t, q() * PI * 2, 0.7 + q() * 0.8]); }
   return { meshes: [mk(tuft), mk(holly), mk(shrub)], pts };
@@ -616,6 +741,7 @@ export function refreshScatter() {
   for (const [x, z, t, ro, sc] of scatter.pts) {
     if (blocked.has(key(x, z))) continue;
     if (W.items.some((it) => Math.abs(it.x - x) < 4 && Math.abs(it.z - z) < 4 && clearOf(it, x, z) < 0.25)) continue;
+      if (W.plazas.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + 0.2)) continue;
     Matrix.ComposeToRef(new Vector3(sc, sc, sc), Quaternion.RotationAxis(Vector3.Up(), ro), new Vector3(x, hAt(x, z) - 0.02, z), m); bufs[t].push(...m.toArray());
   }
   scatter.meshes.forEach((mesh, i) => mesh.thinInstanceSetBuffer('matrix', new Float32Array(bufs[i]), 16));

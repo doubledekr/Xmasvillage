@@ -58,15 +58,15 @@ export function genTown(seed = (Math.random() * 1e9) | 0) {
   sq.forEach((t) => { for (let k = 0; k < 14; k++) { const a = r() * PI * 2, d = (t === 'gazebo' ? 2.9 : 2.1) + r() * 1.3, x = SQ[0] + Math.cos(a) * d, z = SQ[1] + Math.sin(a) * d; if (put(t, x, z, t === 'gazebo' ? r() * PI * 2 : face(x, z, SQ[0], SQ[1]))) break; } });
 
   // ---- buildings along the lanes ----
-  const homes = (dist) => (dist < 10 ? [['shop', 3], ['tea', 2], ['wine', 2], ['inn', 1], ['townhouses', 2], ['cottage', 1]] : dist < 17 ? [['cottage', 4], ['stone', 2], ['townhouses', 1], ['shop', 1], ['tea', 0.5]] : [['cottage', 3], ['stone', 3]]);
-  let inns = 0;
+  const homes = (dist) => (dist < 10 ? [['shop', 4], ['tea', 1.5], ['wine', 1.5], ['inn', 1], ['townhouses', 2], ['post', 0.6], ['georgian', 1], ['victorian', 0.8]] : dist < 17 ? [['cottage', 3], ['stone', 2], ['victorian', 1.2], ['georgian', 1], ['nordic', 1.2], ['townhouses', 1], ['shop', 1], ['smithy', 0.4], ['school', 0.3]] : [['cottage', 2.5], ['stone', 2], ['cabin', 2], ['nordic', 1.5], ['windmill', 0.25]]);
+  let inns = 0; const ONCE = { post: 1, smithy: 1, school: 1, windmill: 1 };
   for (const rd of [M, ...branches, RING].filter(Boolean)) {
     for (const sd of [1, -1]) {
       let acc = 0, i = 1 + ((r() * 3) | 0);
       while (i < rd.s.length - 1) {
         const P = rd.s[i], [ax, az] = tang(rd, i), nx = -az * sd, nz = ax * sd, dist = Math.hypot(P.x - SQ[0], P.z - SQ[1]);
         if (rd === RING && sd > 0) break;
-        let t = pick(homes(dist)); if (t === 'inn' && inns > 1) t = 'cottage';
+        let t = pick(homes(dist)); if ((t === 'inn' && inns > 1) || (ONCE[t] && placed.some((o) => o.t === t))) t = 'cottage';
         const h = hitOf(t), back = halfW(rd.kind) + 0.45 + r() * 1.1 + h[3], x = P.x + nx * back, z = P.z + nz * back, rot = Math.atan2(-nx, -nz);
         if (r() < 0.82 && put(t, x, z, rot)) { if (t === 'inn') inns++; acc = (h[1] - h[0]) + 0.1 + r() * 0.9; } else acc = 1;
         let moved = 0; while (moved < acc && i < rd.s.length - 1) { moved += Math.hypot(rd.s[i + 1].x - rd.s[i].x, rd.s[i + 1].z - rd.s[i].z); i++; }
@@ -95,9 +95,9 @@ export function genTown(seed = (Math.random() * 1e9) | 0) {
   // ---- woods: stands of evergreens round the edge, a few trees in town ----
   for (let k = 0, n = 9 + ((r() * 5) | 0); k < n; k++) {
     const a = r() * PI * 2, d = 18 + r() * 14, cx = Math.cos(a) * d, cz = Math.sin(a) * d;
-    for (let j = 0, m = 5 + ((r() * 7) | 0); j < m * 3 && m > 0; j++) { const aa = r() * PI * 2, dd = Math.sqrt(r()) * 3.8, q = r(), t = q < 0.86 ? 'pine' : q < 0.95 ? 'bare' : 'birch'; if (put(t, cx + Math.cos(aa) * dd, cz + Math.sin(aa) * dd, r() * PI * 2)) m--; }
+    for (let j = 0, m = 8 + ((r() * 9) | 0); j < m * 3 && m > 0; j++) { const aa = r() * PI * 2, dd = Math.sqrt(r()) * 3.8, q = r(), t = q < 0.93 ? 'pine' : q < 0.98 ? 'bare' : 'birch'; if (put(t, cx + Math.cos(aa) * dd, cz + Math.sin(aa) * dd, r() * PI * 2)) m--; }
   }
-  for (let k = 0; k < 40; k++) { const a = r() * PI * 2, d = 4 + r() * 15, q = r(); put(q < 0.6 ? 'pine' : q < 0.85 ? 'bare' : 'birch', SQ[0] * 0.4 + Math.cos(a) * d, SQ[1] * 0.4 + Math.sin(a) * d, r() * PI * 2); }
+  for (let k = 0; k < 40; k++) { const a = r() * PI * 2, d = 4 + r() * 15, q = r(); put(q < 0.75 ? 'pine' : q < 0.92 ? 'bare' : 'birch', SQ[0] * 0.4 + Math.cos(a) * d, SQ[1] * 0.4 + Math.sin(a) * d, r() * PI * 2); }
 
   const out = { items: {}, roads: {}, strokes: {} };
   placed.forEach((o) => { out.items[newId()] = [o.t, +o.x.toFixed(2), +o.z.toFixed(2), +o.rot.toFixed(3), o.sd]; });

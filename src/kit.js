@@ -1,6 +1,6 @@
 // Shared toolkit: random numbers, noise, procedural textures, materials and mesh helpers.
 import {
-  Color3, DynamicTexture, Mesh, MeshBuilder, Quaternion, StandardMaterial, Texture,
+  Color3, DynamicTexture, Mesh, MeshBuilder, PBRMaterial, Quaternion, StandardMaterial, Texture,
   TransformNode, Vector3, Vector4, VertexBuffer, VertexData,
 } from './bjs.js';
 
@@ -101,34 +101,54 @@ export const signTex = (t, bg, fg, font) => tex(512, 128, (x, w, h) => { x.fillS
 export const glowTex = () => K.mats._glowTex || (K.mats._glowTex = tex(64, 64, draws.glow(), { wrap: false, alpha: true }));
 
 // ---------- materials ----------
+// Physically based throughout: every surface is a PBR material lit by the moon, the night-sky environment
+// and the warm lamps, with roughness set per surface (chalky snow, satin paint, glossy glass and ice).
 const c3 = (hex) => Color3.FromHexString(hex);
 const cache = {};
-export function M(hex, em, ei = 1) {
-  const k = hex + (em || '') + ei;
+export function P(name, { color, tex: t, rough = 0.85, metal = 0, emissive, emissiveTex, bump, bumpLevel = 0.6 } = {}) {
+  const m = new PBRMaterial(name, K.scene);
+  m.metallic = metal; m.roughness = rough; m.albedoColor = color ? (typeof color === 'string' ? c3(color) : color) : Color3.White();
+  if (t) m.albedoTexture = t;
+  if (emissive) m.emissiveColor = typeof emissive === 'string' ? c3(emissive) : emissive;
+  if (emissiveTex) m.emissiveTexture = emissiveTex;
+  if (bump) { m.bumpTexture = bump; m.bumpTexture.level = bumpLevel; }
+  m.environmentIntensity = 1; m.directIntensity = 1;
+  return m;
+}
+// a normal map worked out from a painted texture's light and dark, so stones, bricks, shingles and cobbles catch the light
+export function normalOf(t, strength = 2.5) {
+  const src = t.getContext(), { width: w, height: h } = t.getSize(), img = src.getImageData(0, 0, w, h).data;
+  const out = new DynamicTexture('nrm', { width: w, height: h }, K.scene, true), ctx = out.getContext(), od = ctx.createImageData(w, h), L = (x, y) => { const i = (((y + h) % h) * w + ((x + w) % w)) * 4; return (img[i] * 0.3 + img[i + 1] * 0.59 + img[i + 2] * 0.11) / 255; };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const dx = (L(x + 1, y) - L(x - 1, y)) * strength, dy = (L(x, y + 1) - L(x, y - 1)) * strength, l = Math.hypot(dx, dy, 1), i = (y * w + x) * 4;
+    od.data[i] = (-dx / l * 0.5 + 0.5) * 255; od.data[i + 1] = (dy / l * 0.5 + 0.5) * 255; od.data[i + 2] = (1 / l * 0.5 + 0.5) * 255; od.data[i + 3] = 255;
+  }
+  ctx.putImageData(od, 0, 0); out.update(false);
+  out.wrapU = t.wrapU; out.wrapV = t.wrapV; out.uScale = t.uScale; out.vScale = t.vScale; out.wAng = t.wAng; out.uAng = t.uAng; out.vAng = t.vAng;
+  return out;
+}
+export function M(hex, em, ei = 1, rough = 0.82) {
+  const k = hex + (em || '') + ei + rough;
   if (cache[k]) return cache[k];
-  const m = new StandardMaterial('m' + k, K.scene);
-  m.diffuseColor = c3(hex); m.specularColor = Color3.Black();
-  if (em) m.emissiveColor = c3(em).scale(ei);
-  return (cache[k] = m);
+  return (cache[k] = P('m' + k, { color: hex, rough, emissive: em ? c3(em).scale(ei) : null }));
 }
 function texMat(name, t, opts = {}) {
-  const m = new StandardMaterial(name, K.scene);
-  m.diffuseTexture = t; m.specularColor = opts.spec ? c3(opts.spec) : Color3.Black();
-  if (opts.emissive) { m.emissiveTexture = t; m.emissiveColor = new Color3(opts.emissive, opts.emissive, opts.emissive); }
+  const m = P(name, { tex: t, rough: opts.rough ?? 0.88, bump: opts.bump === false ? null : opts.bump || (opts.emissive ? null : normalOf(t, opts.relief || 2.5)), bumpLevel: opts.bumpLevel ?? 0.7 });
+  if (opts.emissive) { m.emissiveTexture = t; m.emissiveColor = new Color3(opts.emissive, opts.emissive, opts.emissive); m.albedoColor = new Color3(0.08, 0.07, 0.06); m.roughness = 0.12; }
   return m;
 }
 export function initKit(scene) {
   K.scene = scene;
   const S = K.mats;
-  S.SNOW = M('#f4f7fb'); S.SNOW.specularColor = new Color3(0.12, 0.13, 0.16); S.SNOW.specularPower = 48;
-  S.DARK = M('#1d2430'); S.WOOD = M('#4a3426'); S.CREAM = M('#e8e2d6'); S.FRAME = M('#3a2a20');
+  S.SNOW = M('#f4f7fb', null, 1, 0.62);
+  S.DARK = M('#1d2430', null, 1, 0.45); S.DARK.metallic = 0.5; S.WOOD = M('#4a3426', null, 1, 0.78); S.CREAM = M('#e8e2d6', null, 1, 0.7); S.FRAME = M('#3a2a20', null, 1, 0.6);
   S.stone = texMat('stone', tex(256, 256, draws.stone('#b9a98c', '#d9d2c2')));
   S.stone2 = texMat('stone2', tex(256, 256, draws.stone('#9b9a94', '#cfccc4')));
   S.brick = texMat('brick', tex(256, 256, draws.brick()));
   S.stucco = texMat('stucco', tex(256, 256, draws.stucco('#d8c3a0')));
   S.stucco2 = texMat('stucco2', tex(256, 256, draws.stucco('#c9cfc4')));
-  S.timber = texMat('timber', tex(256, 256, draws.timber(), { wrap: false }));
-  S.gable = texMat('gableT', tex(256, 256, draws.gable(), { wrap: false }));
+  S.timber = texMat('timber', tex(256, 256, draws.timber(), { wrap: false }), { relief: 1.5 });
+  S.gable = texMat('gableT', tex(256, 256, draws.gable(), { wrap: false }), { relief: 1.5 });
   const roofs = { green: '#566f4c', brown: '#5e4637', slate: '#6c7480', red: '#7a3b33' };
   S.roof = {}; for (const [k, v] of Object.entries(roofs)) S.roof[k] = texMat('roof' + k, tex(256, 256, draws.shingle(v), { ang: PI / 2 }));
   // per-building variety: each new building draws its walls, roof and trim from these
@@ -147,23 +167,25 @@ export function initKit(scene) {
   S.LEAD = texMat('lead', tex(64, 64, draws.pane(1), { wrap: false }), { emissive: 0.95 });
   S.WINC = texMat('winc', tex(64, 64, draws.paneCurtain(), { wrap: false }), { emissive: 0.95 });
   S.WINT = texMat('wint', tex(64, 64, draws.paneTree(), { wrap: false }), { emissive: 0.95 });
-  S.WINS = [S.WIN, S.LEAD, S.WINC, S.WINT];
+  S.WINWARM = texMat('winwarm', tex(64, 64, draws.pane(0), { wrap: false }), { emissive: 0.95 }); S.WINWARM.metadata = { tint: [1, 0.62, 0.3] };
+  S.WINDIM = texMat('windim', tex(64, 64, draws.paneCurtain(), { wrap: false }), { emissive: 0.2 }); S.WINDIM.emissiveColor = new Color3(0.32, 0.2, 0.12);
+  S.WINS = [S.WIN, S.LEAD, S.WINC, S.WINT, S.WINWARM];
   S.MIST = tex(512, 512, draws.noise(), { alpha: true });
-  S.CLOCK = texMat('clock', tex(128, 128, draws.clock(), { wrap: false }), { emissive: 0.6 });
-  S.CAP = texMat('cap', tex(256, 256, draws.cap(), { alpha: true }));
+  S.CLOCK = texMat('clock', tex(128, 128, draws.clock(), { wrap: false }), { emissive: 0.6 }); S.CLOCK.albedoColor = Color3.White(); S.CLOCK.roughness = 0.5;
+  S.CAP = texMat('cap', tex(256, 256, draws.cap(), { alpha: true }), { bump: false, rough: 0.62 }); S.CAP.useAlphaFromAlbedoTexture = true; S.CAP.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHATEST;
   S.LANTERN = M('#ffe2a0', '#ffc560', 1.1);
-  S.VC = new StandardMaterial('vc', scene); S.VC.specularColor = Color3.Black();
-  S.ICE = new StandardMaterial('ice', scene); S.ICE.specularColor = new Color3(0.5, 0.6, 0.7); S.ICE.emissiveColor = c3('#20324a');
-  S.BULB = ['#ff4d4d', '#3ddc84', '#ffd23f', '#4da6ff'].map((h, i) => { const m = new StandardMaterial('bulb' + i, scene); m.diffuseColor = c3(h); m.emissiveColor = c3(h); m.specularColor = Color3.Black(); m.metadata = { base: c3(h) }; return m; });
+  S.VC = P('vc', { rough: 0.8 });
+  S.ICE = P('ice', { color: '#cfe4f4', rough: 0.08, emissive: '#1a2a40' });
+  S.BULB = ['#ff4d4d', '#3ddc84', '#ffd23f', '#4da6ff'].map((h, i) => { const m = P('bulb' + i, { color: h, rough: 0.25, emissive: h }); m.metadata = { base: c3(h) }; return m; });
   S.POOL = new StandardMaterial('pool', scene); S.POOL.disableLighting = true; S.POOL.emissiveColor = c3('#ffa24a').scale(0.75); S.POOL.opacityTexture = glowTex(); S.POOL.alphaMode = 1; S.POOL.zOffset = -4; S.POOL.backFaceCulling = false;
-  S.ROAD = texMat('road', tex(256, 256, draws.cobble(), { alpha: true })); S.ROAD.diffuseTexture.wrapU = Texture.CLAMP_ADDRESSMODE; S.ROAD.useAlphaFromDiffuseTexture = true; S.ROAD.zOffset = -3; S.ROAD.backFaceCulling = false;
-  S.PATH = texMat('path', tex(256, 256, draws.path(), { alpha: true })); S.PATH.diffuseTexture.wrapU = Texture.CLAMP_ADDRESSMODE; S.PATH.useAlphaFromDiffuseTexture = true; S.PATH.zOffset = -2; S.PATH.backFaceCulling = false;
-  S.WALK = texMat('walk', tex(256, 256, draws.flag(), { alpha: true })); S.WALK.diffuseTexture.wrapU = Texture.CLAMP_ADDRESSMODE; S.WALK.useAlphaFromDiffuseTexture = true; S.WALK.zOffset = -1; S.WALK.backFaceCulling = false;
-  S.BANK = M('#f4f7fb').clone('bank'); S.BANK.backFaceCulling = false;
+  { const t = tex(256, 256, draws.cobble(), { alpha: true }); t.wrapU = Texture.CLAMP_ADDRESSMODE; S.ROAD = texMat('road', t, { relief: 4, bumpLevel: 0.9, rough: 0.8 }); } S.ROAD.useAlphaFromAlbedoTexture = true; S.ROAD.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND; S.ROAD.zOffset = -3; S.ROAD.backFaceCulling = false;
+  { const t = tex(256, 256, draws.path(), { alpha: true }); t.wrapU = Texture.CLAMP_ADDRESSMODE; S.PATH = texMat('path', t, { relief: 4, bumpLevel: 0.9, rough: 0.8 }); } S.PATH.useAlphaFromAlbedoTexture = true; S.PATH.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND; S.PATH.zOffset = -2; S.PATH.backFaceCulling = false;
+  { const t = tex(256, 256, draws.flag(), { alpha: true }); t.wrapU = Texture.CLAMP_ADDRESSMODE; S.WALK = texMat('walk', t, { relief: 4, bumpLevel: 0.9, rough: 0.8 }); } S.WALK.useAlphaFromAlbedoTexture = true; S.WALK.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND; S.WALK.zOffset = -1; S.WALK.backFaceCulling = false;
+  S.BANK = S.SNOW.clone('bank'); S.BANK.backFaceCulling = false;
   S.GHOST = new StandardMaterial('ghost', scene); S.GHOST.disableLighting = true; S.GHOST.emissiveColor = Color3.White(); S.GHOST.alpha = 0.45;
   S.GHOSTLINE = S.GHOST.clone('ghostline'); S.GHOSTLINE.alpha = 0.35; S.GHOSTLINE.backFaceCulling = false;
-  S.RINK = new StandardMaterial('rink', scene); S.RINK.diffuseColor = c3('#cfe9f6'); S.RINK.emissiveColor = c3('#20384f'); S.RINK.specularColor = new Color3(0.9, 0.9, 1); S.RINK.specularPower = 90;
-  S.BOARDS = M('#f4f7fb').clone('boards'); S.BOARDS.backFaceCulling = false;
+  S.RINK = P('rink', { color: '#cfe9f6', rough: 0.06, emissive: '#16283a' });
+  S.BOARDS = S.SNOW.clone('boards'); S.BOARDS.backFaceCulling = false;
 }
 
 // ---------- mesh helpers ----------
@@ -222,6 +244,8 @@ export function bake(root, wobble = 0) {
     const merged = Mesh.MergeMeshes(list, true, true, undefined, false, false);
     if (!merged) continue;
     if (wobble) { crook(merged, wobble); if (K.mats.WINS && K.mats.WINS.includes(mat)) merged.removeVerticesData(VertexBuffer.ColorKind); }
+    // shift tiling textures (brick, stone, shingle, stucco) by a random amount so neighbours never line up identically
+    const at = mat.albedoTexture; if (at && at.wrapU === Texture.WRAP_ADDRESSMODE && at.wrapV === Texture.WRAP_ADDRESSMODE && !mat.emissiveTexture) { const uv = merged.getVerticesData(VertexBuffer.UVKind); if (uv) { const du = Math.random(), dv = Math.random(); for (let i = 0; i < uv.length; i += 2) { uv[i] += du; uv[i + 1] += dv; } merged.setVerticesData(VertexBuffer.UVKind, uv); } }
     merged.material = mat; merged.parent = root; merged.isPickable = false; out.push(merged);
   }
   // drop empty transform nodes

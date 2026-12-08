@@ -1,5 +1,5 @@
 import {
-  ArcRotateCamera, Color3, Color4, DefaultRenderingPipeline, DirectionalLight, Engine, GlowLayer, HemisphericLight, ImageProcessingConfiguration, PointLight,
+  ArcRotateCamera, Color3, Color4, DefaultRenderingPipeline, DirectionalLight, Engine, GlowLayer, HemisphericLight, ImageProcessingConfiguration, PointLight, Light, ReflectionProbe, SSAO2RenderingPipeline,
   Mesh, MeshBuilder, ParticleSystem, RenderTargetTexture, Scene, ShadowGenerator, StandardMaterial, Vector3,
 } from './bjs.js';
 import { K, PI, V, initKit, tex, glowTex, rng } from './kit.js';
@@ -19,7 +19,8 @@ const mobile = matchMedia('(pointer: coarse)').matches;
 engine.setHardwareScalingLevel(1 / Math.min(devicePixelRatio, mobile ? 1.5 : 2));
 const scene = new Scene(engine);
 scene.clearColor = new Color4(0.043, 0.082, 0.16, 1);
-scene.fogMode = Scene.FOGMODE_LINEAR; scene.fogStart = 40; scene.fogEnd = 100; scene.fogColor = new Color3(0.05, 0.094, 0.19);
+// exponential fog: the far hills and woods fade into the blue night air
+scene.fogMode = Scene.FOGMODE_EXP2; scene.fogDensity = 0.0105; scene.fogColor = new Color3(0.05, 0.094, 0.19);
 scene.skipPointerMovePicking = true;
 initKit(scene);
 
@@ -47,21 +48,34 @@ const glow = new GlowLayer('glow', scene, { mainTextureFixedSize: mobile ? 256 :
     const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#050b18'); g.addColorStop(0.42, '#0b1630'); g.addColorStop(0.5, '#1b2a4c'); g.addColorStop(1, '#0d1830'); x.fillStyle = g; x.fillRect(0, 0, w, h);
     const r = rng(3); for (let i = 0; i < 1400; i++) { const y = Math.pow(r(), 1.4) * h * 0.47, a = 0.3 + r() * 0.7; x.fillStyle = `rgba(225,232,255,${a})`; const s = r() < 0.05 ? 2 : 1; x.fillRect(r() * w, y, s, s); }
   }, { wrap: false });
-  sky.material = m; sky.isPickable = false; sky.infiniteDistance = true; glow.addExcludedMesh(sky);
+  sky.material = m; sky.isPickable = false; sky.infiniteDistance = true; glow.addExcludedMesh(sky); var skyMeshes = [sky];
   const md = V(-18, 30, 14).normalize().scale(150);
   const moonDisc = MeshBuilder.CreateDisc('moond', { radius: 4, tessellation: 32 }, scene); moonDisc.position = md; moonDisc.billboardMode = Mesh.BILLBOARDMODE_ALL;
   const mm = new StandardMaterial('moonm', scene); mm.disableLighting = true; mm.emissiveColor = Color3.FromHexString('#fff4dc'); mm.fogEnabled = false; moonDisc.material = mm; moonDisc.infiniteDistance = true; moonDisc.isPickable = false;
   const halo = MeshBuilder.CreatePlane('halo', { size: 34 }, scene); halo.position = md.scale(1.01); halo.billboardMode = Mesh.BILLBOARDMODE_ALL; halo.infiniteDistance = true; halo.isPickable = false;
   const hm = new StandardMaterial('halom', scene); hm.disableLighting = true; hm.emissiveColor = Color3.FromHexString('#7f94c8'); hm.opacityTexture = glowTex(); hm.fogEnabled = false; hm.alphaMode = Engine.ALPHA_ADD; halo.material = hm; glow.addExcludedMesh(halo);
+  skyMeshes.push(moonDisc, halo);
+}
+// image-based light: the night sky itself (stars, moon and its halo) rendered once into a cube map, so every PBR surface
+// picks up soft blue sky light from above and the glass, ice and baubles reflect the real sky
+{
+  const probe = new ReflectionProbe('nightsky', mobile ? 64 : 128, scene, true, true); probe.position = V(0, 3, 0);
+  skyMeshes.forEach((m) => probe.renderList.push(m)); probe.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE;
+  scene.environmentTexture = probe.cubeTexture; scene.environmentIntensity = 1.1;
 }
 
 // ---------- post processing ----------
+// screen-space ambient occlusion grounds things where they meet: eaves, doorways, stalls on the cobbles (desktop only; it's heavy for phones)
+if (!mobile && engine.webGLVersion > 1) {
+  const ssao = new SSAO2RenderingPipeline('ssao', scene, { ssaoRatio: 0.5, blurRatio: 0.5 }, [camera], true);
+  ssao.radius = 0.9; ssao.totalStrength = 0.8; ssao.base = 0.15; ssao.samples = 16; ssao.maxZ = 90; ssao.minZAspect = 0.4; ssao.expensiveBlur = true;
+}
 const pipe = new DefaultRenderingPipeline('pipe', true, scene, [camera]);
 pipe.fxaaEnabled = true; pipe.samples = mobile ? 1 : 4;
 pipe.imageProcessingEnabled = true; pipe.imageProcessing.toneMappingEnabled = true; pipe.imageProcessing.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
-pipe.imageProcessing.exposure = 1.0; pipe.imageProcessing.contrast = 1.12;
+pipe.imageProcessing.exposure = 1.12; pipe.imageProcessing.contrast = 1.12;
 pipe.imageProcessing.vignetteEnabled = true; pipe.imageProcessing.vignetteWeight = 1.6; pipe.imageProcessing.vignetteColor = new Color4(0.02, 0.04, 0.1, 0);
-pipe.bloomEnabled = !mobile; pipe.bloomThreshold = 0.8; pipe.bloomWeight = 0.45; pipe.bloomKernel = 48; pipe.bloomScale = 0.5;
+pipe.bloomEnabled = !mobile; pipe.bloomThreshold = 0.82; pipe.bloomWeight = 0.3; pipe.bloomKernel = 48; pipe.bloomScale = 0.5;
 
 // ---------- snow ----------
 const snow = new ParticleSystem('snow', mobile ? 2500 : 5000, scene);
@@ -73,7 +87,7 @@ snow.blendMode = ParticleSystem.BLENDMODE_STANDARD; snow.preWarmCycles = 220; sn
 
 // ---------- warm light rig: a handful of real lights follow you to the nearest glowing spots ----------
 const NL = mobile ? 4 : 6, warm = [];
-for (let i = 0; i < NL; i++) { const l = new PointLight('warm' + i, V(0, -50, 0), scene); l.diffuse = Color3.FromHexString('#ff9a45'); l.specular = Color3.Black(); l.range = 7; l.intensity = 0; warm.push(l); }
+for (let i = 0; i < NL; i++) { const l = new PointLight('warm' + i, V(0, -50, 0), scene); l.diffuse = Color3.FromHexString('#ff9a45'); l.specular = Color3.FromHexString('#ffb070'); l.falloffType = Light.FALLOFF_STANDARD; l.range = 7; l.intensity = 0; warm.push(l); }
 const lightCap = (m) => { if ('maxSimultaneousLights' in m) m.maxSimultaneousLights = NL + 2; };
 scene.materials.forEach(lightCap); scene.onNewMaterialAddedObservable.add(lightCap);
 let lightTick = 0;
@@ -425,11 +439,12 @@ scene.onBeforeRenderObservable.add(() => {
   const lf = 1.05 + 0.12 * Math.sin(time * 9.3) * Math.sin(time * 4.1 + 1) + 0.05 * Math.sin(time * 23); K.mats.LANTERN.emissiveColor.set(lf, lf * 0.77, lf * 0.38);
   if (time - lightTick > 0.5) { lightTick = time; assignLights(); }
   mist.forEach((m, i) => { m.material.opacityTexture.uOffset = time * (0.004 + i * 0.002); m.material.opacityTexture.vOffset = time * (0.0025 - i * 0.001); });
-  const wf = 1.5 + 0.08 * Math.sin(time * 6.1) * Math.sin(time * 2.3); K.mats.WINS.forEach((m) => m.emissiveColor.set(wf, wf * 0.8, wf * 0.52));
+  const wf = 1.5 + 0.08 * Math.sin(time * 6.1) * Math.sin(time * 2.3); K.mats.WINS.forEach((m) => { const t = (m.metadata && m.metadata.tint) || [1, 0.8, 0.52]; m.emissiveColor.set(wf * t[0], wf * t[1], wf * t[2]); });
   for (const it of W.items) {
     if (it.born > 0) { anim = true; const k = (time - it.born) / 0.45; if (k > 0) it.root.scaling.setAll(k >= 1 ? 1 : Math.max(0.01, ease(k))); if (k >= 1) it.born = -9; }
     const md = it.root.metadata;
     if (md.star) md.star.rotation.y = time * 0.6;
+    if (md.spin) md.spin.rotation.z = time * 0.45;
     if (md.sway) md.sway.forEach((p, i) => { p.metadata.inner.rotation.z = Math.sin(time * 1.6 + i * 0.8) * 0.06; });
     if (md.skaters) md.skaters.forEach((s) => { s.a += dt * s.sp; s.g.position.set(Math.cos(s.a) * s.r * 1.75, 0.1, Math.sin(s.a) * s.r * 1.4); s.g.rotation.y = Math.atan2(-Math.sin(s.a) * 1.75, Math.cos(s.a) * 1.4); s.g.rotation.z = 0.1; s.g.metadata.legs.forEach((l, j) => (l.rotation.x = Math.sin(time * 3 + j * PI) * 0.4)); });
   }
@@ -456,7 +471,7 @@ showTab(0); setTool('cottage'); stat(); placeMist();
 $('#load').remove();
 engine.runRenderLoop(() => scene.render());
 addEventListener('resize', () => engine.resize());
-window.__village = { scene, W, camera, T, genTown };
+window.__village = { scene, W, camera, T, genTown, commit };
 setupTogether();
 
 // ---------- installable web app ----------
