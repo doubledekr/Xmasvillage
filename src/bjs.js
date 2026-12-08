@@ -29,6 +29,7 @@ export { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTextur
 export { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import '@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent';
 import '@babylonjs/core/Rendering/geometryBufferRendererSceneComponent';
+import '@babylonjs/core/Rendering/depthRendererSceneComponent';
 import '@babylonjs/core/Rendering/prePassRendererSceneComponent';
 import '@babylonjs/core/PostProcesses/RenderPipeline/postProcessRenderPipelineManagerSceneComponent';
 import '@babylonjs/core/Layers/effectLayerSceneComponent';

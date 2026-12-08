@@ -6,7 +6,7 @@ import { K, PI, V, initKit, tex, glowTex, rng } from './kit.js';
 import { templates, bird } from './models.js';
 import {
   W, DEF, GROUPS, LANE, LIM, halfW, makeTerrain, hAt, terrainChanged, ribbon, addRoad, dropRoad, nearestRoad, linesChanged,
-  autoRot, seatY, valid, why, pickSeed, natureUnder, natureOnLine, lightSnap, syncDogs, walkDogs, makeModel, place, removeItem, itemData, plantGrove, spawn, popTarget, walk, serialize, save, load,
+  flushTrees, autoRot, seatY, valid, why, pickSeed, natureUnder, natureOnLine, lightSnap, syncDogs, walkDogs, makeModel, place, removeItem, itemData, plantGrove, spawn, popTarget, walk, serialize, save, load,
   applyOp, inverseOf, newId, useStore, readStore, localKey, sharedKey,
 } from './world.js';
 import { genTown } from './town.js';
@@ -16,7 +16,6 @@ const $ = (s) => document.querySelector(s);
 const canvas = $('#c');
 const engine = new Engine(canvas, true, { stencil: true, preserveDrawingBuffer: false }, true);
 const mobile = matchMedia('(pointer: coarse)').matches;
-engine.setHardwareScalingLevel(1 / Math.min(devicePixelRatio, mobile ? 1.5 : 2));
 const scene = new Scene(engine);
 scene.clearColor = new Color4(0.043, 0.082, 0.16, 1);
 // exponential fog: the far hills and woods fade into the blue night air
@@ -205,7 +204,7 @@ $('#undo').onclick = () => {
 const rotate = () => { rotOff += PI / 8; refresh(); };
 $('#rot').onclick = rotate; $('#done').onclick = finishDraft; $('#cancel').onclick = cancelDraft;
 $('#place').onclick = () => { if (armed && hover) act(hover); };
-addEventListener('keydown', (e) => { if (e.target.tagName === 'INPUT') return; if (e.key === 'r' || e.key === 'R') rotate(); if (e.key === 'Enter' && draft) finishDraft(); if (e.key === 'Escape') { if (draft) cancelDraft(); else if (armed) { armed = false; refresh(); hint(); } else if (tool === 'erase') setTool(GROUPS[tab][1][0]); } if (e.target.tagName !== 'INPUT' && (e.key === 'Delete' || e.key === 'Backspace')) setTool('erase'); if ((e.metaKey || e.ctrlKey) && e.key === 'z') { e.preventDefault(); $('#undo').click(); } });
+addEventListener('keydown', (e) => { if (e.target.tagName === 'INPUT') return; if (e.key === 'r' || e.key === 'R') rotate(); if (e.key === 'Enter' && draft) finishDraft(); if (e.key === 'Escape') { if (photo) stopPhoto(); else if (draft) cancelDraft(); else if (armed) { armed = false; refresh(); hint(); } else if (tool === 'erase') setTool(GROUPS[tab][1][0]); } if (e.target.tagName !== 'INPUT' && (e.key === 'Delete' || e.key === 'Backspace')) setTool('erase'); if ((e.metaKey || e.ctrlKey) && e.key === 'z') { e.preventDefault(); $('#undo').click(); } });
 $('#drift').onclick = (e) => { camera.useAutoRotationBehavior = !camera.useAutoRotationBehavior; if (camera.autoRotationBehavior) { camera.autoRotationBehavior.idleRotationSpeed = 0.08; camera.autoRotationBehavior.idleRotationWaitTime = 1500; camera.autoRotationBehavior.idleRotationSpinupTime = 2000; } e.currentTarget.setAttribute('aria-pressed', camera.useAutoRotationBehavior); };
 // ---------- villages: several kept on this phone, and shared ones when building together ----------
 const NAMES = ['Holly Hollow', 'Snowberry', 'Pinecrest', 'Frostfield', 'Candlewick', 'Evergreen Vale', 'Wintergate', 'Mistletoe Lane', 'Starfall', 'Juniper Glen', 'Hearthstone', 'Sleighbell Hill', 'Little Bramble', 'Fernwick', 'Lanternbrook', 'Cocoa Corner', 'Wrenfield', 'Hollyhock Green'];
@@ -296,10 +295,11 @@ $('#erase').onclick = () => setTool(tool === 'erase' ? GROUPS[tab][1][0] : 'eras
 function groundAt(e) { const r = canvas.getBoundingClientRect(); const pk = scene.pick(e.clientX - r.left, e.clientY - r.top, (m) => m === terrain); return pk && pk.hit ? pk.pickedPoint.clone() : null; }
 let down = null, pointers = 0;
 canvas.addEventListener('pointerdown', (e) => { pointers++; down = { x: e.clientX, y: e.clientY, t: performance.now(), multi: pointers > 1 }; });
-canvas.addEventListener('pointermove', (e) => { if (down && pointers > 1) down.multi = true; if (e.pointerType !== 'mouse') return; if (touchMode) { touchMode = false; hint(); } hover = groundAt(e); refresh(); if (hover) cursor(hover.x, hover.z); });
+canvas.addEventListener('pointermove', (e) => { if (down && pointers > 1) down.multi = true; if (e.pointerType !== 'mouse' || photo) return; if (touchMode) { touchMode = false; hint(); } hover = groundAt(e); refresh(); if (hover) cursor(hover.x, hover.z); });
 canvas.addEventListener('pointerup', (e) => {
   pointers = Math.max(0, pointers - 1); if (!down) return; const d = down; down = null;
   if (d.multi || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8 || performance.now() - d.t > 500) return;
+  if (photo) { const hit = scene.pick(scene.pointerX, scene.pointerY, (m) => m.isEnabled() && m.isVisible && m.material && m.material.getClassName() === 'PBRMaterial'); const g = hit && hit.pickedPoint ? hit.pickedPoint : groundAt(e); if (g) focusOn(g); return; }
   const p = groundAt(e); if (!p) return; cursor(p.x, p.z);
   if (e.pointerType === 'mouse') { if (isLine(tool) && draft && performance.now() - lastTap < 350) { lastTap = 0; finishDraft(); return; } lastTap = performance.now(); hover = p; act(p); return; }
   touchMode = true;
@@ -307,6 +307,66 @@ canvas.addEventListener('pointerup', (e) => {
 });
 canvas.addEventListener('pointercancel', () => { pointers = Math.max(0, pointers - 1); down = null; });
 canvas.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { hover = null; refresh(); } });
+
+
+// ---------- keeping big villages smooth ----------
+// Details near the camera matter; far ones don't. Yard details and chimney smoke switch off with distance, and if the
+// frame rate still sags the picture steps down a notch at a time (glow, then resolution, then crowd and detail range).
+const fixedQ = /quality=full/.test(location.search), DPR = Math.min(devicePixelRatio, mobile ? 1.5 : 2);
+const Q = { level: 0, slow: 0, decor: 45, smoke: 28, since: 0 };
+let perfT = 0, photo = null;
+function applyQuality(level) {
+  glow.isEnabled = level < 1;
+  engine.setHardwareScalingLevel(level < 2 ? 1 / DPR : level < 4 ? 1 / Math.min(DPR, 1) : 1.35);
+  Q.decor = level < 3 ? (mobile ? 26 : 45) : 14; Q.smoke = level < 3 ? (mobile ? 10 : 28) : 5; W.maxFolk = level < 3 ? (mobile ? 36 : 60) : 20;
+  snow.emitRate = (mobile ? 130 : 260) * (level < 3 ? 1 : 0.5); pipe.fxaaEnabled = level < 3;
+}
+applyQuality(0);
+function perfTick(dt) {
+  const cp = camera.position, far2 = Q.decor * Q.decor, smokers = [];
+  for (const it of W.items) { const d2 = (it.x - cp.x) ** 2 + (it.z - cp.z) ** 2 + cp.y * cp.y; if (it.decor && it.decor.isEnabled() !== d2 < far2) it.decor.setEnabled(d2 < far2); if (it.smoke) smokers.push([d2, it]); }
+  smokers.sort((a, b) => a[0] - b[0]).forEach(([, it], i) => it.smoke.forEach((ps) => { if (i < Q.smoke) { if (!ps.isStarted()) ps.start(); } else if (ps.isStarted()) ps.stop(); }));
+  if (fixedQ || photo || document.hidden || Q.level >= 4 || (Q.since += dt) < 6) return;
+  Q.slow = engine.getFps() < 26 ? Q.slow + dt : Math.max(0, Q.slow - dt);
+  if (Q.slow > 3) { Q.level++; Q.slow = 0; Q.since = 2; if (Q.level === 2 && DPR <= 1) Q.level = 3; applyQuality(Q.level); }
+}
+
+// ---------- photo mode ----------
+// The controls step aside, the camera can come down low and close, and a lens blur keeps one thing sharp:
+// tap to choose what's in focus, set how soft the rest goes, zoom, and take the picture.
+const pbar = $('#photobar');
+function lens() {
+  const b = +$('#ph-blur').value / 100, z = +$('#ph-zoom').value / 100;
+  camera.fov = 0.95 - z * 0.7;
+  pipe.depthOfFieldEnabled = b > 0.02; pipe.depthOfFieldBlurLevel = mobile ? 0 : 1;
+  pipe.depthOfField.focalLength = 180 + z * 220; pipe.depthOfField.fStop = 1.2 + (1 - b) * (1 - b) * 14; pipe.depthOfField.lensSize = 60;
+}
+function focusOn(p) { photo.focus = V(p.x, p.y == null ? hAt(p.x, p.z) + 0.5 : p.y, p.z); ring.position.set(p.x, hAt(p.x, p.z) + 0.1, p.z); ring.scaling.setAll(0.5); ring.setEnabled(true); clearTimeout(photo.ringT); photo.ringT = setTimeout(() => ring.setEnabled(false), 700); }
+function startPhoto() {
+  if (tour) stopTour(); if (draft) finishDraft(); armed = false; hover = null; refresh();
+  photo = { focus: camera.target.clone(), fov: camera.fov, beta: camera.upperBetaLimit, rad: camera.lowerRadiusLimit, ringT: 0 };
+  camera.upperBetaLimit = 1.53; camera.lowerRadiusLimit = 1.6;
+  document.body.classList.add('photo'); pbar.hidden = false; $('#photo').setAttribute('aria-pressed', 'true');
+  applyQuality(0); lens();
+}
+function stopPhoto() {
+  if (!photo) return; clearTimeout(photo.ringT); ring.scaling.setAll(1); ring.setEnabled(false);
+  camera.fov = photo.fov; camera.upperBetaLimit = photo.beta; camera.lowerRadiusLimit = photo.rad; if (camera.beta > photo.beta) camera.beta = photo.beta; if (camera.radius < photo.rad) camera.radius = photo.rad;
+  pipe.depthOfFieldEnabled = false; photo = null; document.body.classList.remove('photo'); pbar.hidden = true; $('#photo').setAttribute('aria-pressed', 'false');
+  applyQuality(Q.level); Q.since = 0; refresh(); hint();
+}
+$('#photo').onclick = () => (photo ? stopPhoto() : startPhoto());
+$('#ph-done').onclick = stopPhoto; $('#ph-blur').oninput = lens; $('#ph-zoom').oninput = lens;
+$('#ph-snap').onclick = () => {
+  ring.setEnabled(false); engine.setHardwareScalingLevel(1 / Math.min(devicePixelRatio, 2)); engine.resize(); scene.render(); scene.render();
+  canvas.toBlob(async (blob) => {
+    engine.setHardwareScalingLevel(1 / DPR); engine.resize(); if (!blob) return;
+    const name = villageName().replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'village', file = new File([blob], name + '.png', { type: 'image/png' });
+    try { if (mobile && navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: villageName() }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+    const a = document.createElement('a'), url = URL.createObjectURL(blob); a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+    $('#ptip').textContent = 'Saved ' + file.name; setTimeout(() => ($('#ptip').textContent = 'Drag to frame the shot · tap something to focus on it'), 2500);
+  }, 'image/png');
+};
 
 // ---------- birds lifting off the rooftops ----------
 const birds = []; let nextFlock = 8;
@@ -340,7 +400,7 @@ function updateTour(dt) {
   if (sh.k < 1) { sh.k = Math.min(1, sh.k + dt / 3.5); const e = sh.k * sh.k * (3 - 2 * sh.k); camera.target = Vector3.Lerp(sh.from.t, sh.to.t, e); camera.radius = sh.from.r + (sh.to.r - sh.from.r) * e; camera.alpha = lerpAng(sh.from.a, sh.to.a, e); camera.beta = sh.from.b + (sh.to.b - sh.from.b) * e; }
   else { sh.hold += dt; camera.alpha += dt * 0.05; camera.radius -= dt * 0.08; if (sh.hold > 8) tour.shot = null; }
 }
-function startTour() { tour = { shot: null }; document.body.classList.add('touring'); $('#tour').setAttribute('aria-pressed', 'true'); }
+function startTour() { if (photo) stopPhoto(); tour = { shot: null }; document.body.classList.add('touring'); $('#tour').setAttribute('aria-pressed', 'true'); }
 function stopTour() { tour = null; document.body.classList.remove('touring'); $('#tour').setAttribute('aria-pressed', 'false'); }
 $('#tour').onclick = (e) => { e.stopPropagation(); tour ? stopTour() : startTour(); };
 canvas.addEventListener('pointerdown', () => { if (tour) stopTour(); }, true);
@@ -461,6 +521,7 @@ scene.onBeforeRenderObservable.add(() => {
   W.folk.forEach((f) => { if (f.g.scaling.x < 1) f.g.scaling.setAll(Math.max(0.01, Math.min(1, (time - f.t) / 0.5))); walk(f, dt, time); });
   W.sleighs.forEach((s) => { if (s.g.isEnabled()) walk(s, dt, time); });
   syncDogs(); walkDogs(dt, time); updateBirds(dt); updateTour(dt); updateMarkers(dt);
+  flushTrees(); if (time - perfT > 0.5) { perfTick(time - perfT); perfT = time; } if (photo) pipe.depthOfField.focusDistance = Vector3.Distance(camera.position, photo.focus) * 1000;
   if (W.shadowDirty || anim) { shadowMap.resetRefreshCounter(); W.shadowDirty = false; }
 });
 

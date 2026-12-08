@@ -1,5 +1,5 @@
 // The village world: terrain, lanes, placed pieces, townsfolk, sleighs, smoke and saving.
-import { Color4, Matrix, Mesh, MeshBuilder, ParticleSystem, Quaternion, StandardMaterial, Color3, Vector3, VertexBuffer, VertexData, Curve3 } from './bjs.js';
+import { Color4, Matrix, Mesh, MeshBuilder, ParticleSystem, TransformNode, Quaternion, StandardMaterial, Color3, Vector3, VertexBuffer, VertexData, Curve3 } from './bjs.js';
 import { K, PI, V, rng, vnoise, ss, colorize, bake, glowTex, jit, P, normalOf, tex } from './kit.js';
 import { buildPiece, templates, person, sleigh, buildDecor, DECOR, dog, styleDistance, tradeOf } from './models.js';
 
@@ -130,7 +130,7 @@ function applyGrading() {
   }
   for (let i = 0; i < hg.length; i++) if (sw[i] > 0 && sh[i] < hg[i]) hg[i] += (sh[i] - hg[i]) * sw[i];
 }
-export function regrade() { applyGrading(); updateTerrain(); W.items.forEach((it) => { it.root.position.y = seatY(it.type, it.x, it.z, it.rot); moveSmoke(it); }); W.shadowDirty = true; }
+export function regrade() { TREES.dirty = true; applyGrading(); updateTerrain(); W.items.forEach((it) => { it.root.position.y = seatY(it.type, it.x, it.z, it.rot); moveSmoke(it); }); W.shadowDirty = true; }
 export function lightSnap(x, z) {
   const n = nearestRoad(x, z, (k, rd) => (k === 'road' || k === 'path') && !rd.auto); if (!n || n.d > 3) return null;
   const sp = n.rd.s, i = sp.indexOf(n.p), a = sp[Math.max(0, i - 1)], b = sp[Math.min(sp.length - 1, i + 1)];
@@ -568,7 +568,7 @@ export function makeModel(t, sd, ghost) {
   const meshes = bake(root, d.plinth ? sd || 1 : 0);
   if (ghost) { root.getChildMeshes(false).forEach((m) => { m.material = K.mats.GHOST; m.isPickable = false; }); return root; }
   meshes.forEach((m) => { if (m.material === K.mats.POOL) { K.glow && K.glow.addExcludedMesh(m); return; } if (m.material.alpha < 1 || m.material === K.mats.CAP) { m.receiveShadows = true; return; } caster(m); });
-  root.getChildMeshes(false).forEach((m) => { m.isPickable = false; if (!m.receiveShadows) m.receiveShadows = true; });
+  root.getChildMeshes(false).forEach((m) => { m.isPickable = false; m.cullingStrategy = 1; if (!m.receiveShadows) m.receiveShadows = true; });
   return root;
 }
 function smokeAt(pos) {
@@ -584,10 +584,32 @@ function sparksAt(pos) {
   ps.minSize = 0.03; ps.maxSize = 0.06; ps.color1 = new Color4(1, 0.7, 0.25, 1); ps.color2 = new Color4(1, 0.45, 0.1, 1); ps.colorDead = new Color4(0.6, 0.1, 0, 0);
   ps.blendMode = ParticleSystem.BLENDMODE_ADD; ps.gravity = V(0, -0.3, 0); ps.updateSpeed = 0.02; ps.start(); return ps;
 }
+// ---------- planted trees ----------
+// Every planted tree of one shape is drawn in a single call (thin instances), so a village can hold
+// a thousand trees for the cost of a dozen meshes.
+const TREES = { dirty: false, hosts: new Map() };
+export const treesChanged = () => { TREES.dirty = true; };
+function treeRoot(t, sd, rot) {
+  const tmp = buildPiece(t, sd); tmp.rotation.y = rot; tmp.computeWorldMatrix(true);
+  const parts = tmp.getChildMeshes(false).filter((m) => m.metadata && m.metadata.tpl).map((m) => ({ tpl: m.metadata.tpl, m: m.computeWorldMatrix(true).clone() }));
+  tmp.dispose();
+  const root = new TransformNode('tree', K.scene); root.metadata = { smoke: [], lights: [], parts }; TREES.dirty = true; return root;
+}
+const TS = new Matrix(), TT = new Matrix(), TA = new Matrix(), TB = new Matrix();
+export function flushTrees() {
+  if (!TREES.dirty) return; TREES.dirty = false;
+  const by = new Map(); let moving = false;
+  const add = (it) => { const parts = it.root.metadata && it.root.metadata.parts; if (!parts) return; const p = it.root.position, k = it.root.scaling.x; if (k !== 1) moving = true; Matrix.ScalingToRef(k, k, k, TS); Matrix.TranslationToRef(p.x, p.y, p.z, TT);
+    for (const part of parts) { let a = by.get(part.tpl); if (!a) by.set(part.tpl, (a = [])); part.m.multiplyToRef(TS, TA); TA.multiplyToRef(TT, TB); for (let i = 0; i < 16; i++) a.push(TB.m[i]); } };
+  W.items.forEach(add); W.dying.forEach((it) => { if (it.root.metadata && it.root.metadata.parts) { moving = true; add(it); } });
+  for (const tpl of by.keys()) if (!TREES.hosts.has(tpl)) { const h = tpl.clone('trees'); h.makeGeometryUnique(); h.metadata = null; h.setEnabled(true); h.isPickable = false; h.alwaysSelectAsActiveMesh = true; caster(h); TREES.hosts.set(tpl, h); }
+  TREES.hosts.forEach((h, tpl) => { const a = by.get(tpl); h.setEnabled(!!a); if (a) h.thinInstanceSetBuffer('matrix', new Float32Array(a), 16, false); });
+  if (moving) TREES.dirty = true; W.shadowDirty = true;
+}
 function moveSmoke(it) { it.root.computeWorldMatrix(true); const wm = it.root.getWorldMatrix(); (it.smoke || []).forEach((ps, i) => { ps.emitter = Vector3.TransformCoordinates(it.root.metadata.smoke[i], wm); }); (it.sparks || []).forEach((ps, i) => { ps.emitter = Vector3.TransformCoordinates(it.root.metadata.sparks[i], wm); }); }
 export function place(t, x, z, rot, sd, anim, id) {
   const d = DEF[t]; if (!d || d.tool) return null; if (sd == null) sd = (Math.random() * 1e9) | 0; if (rot == null) rot = autoRot(t, x, z, sd);
-  const root = makeModel(t, sd);
+  const root = d.nat ? treeRoot(t, sd, rot) : makeModel(t, sd);
   root.rotation.y = rot; root.position.set(x, seatY(t, x, z, rot), z);
   const it = { id: id || newId(), type: t, x, z, rot, sd, root, born: anim ? W.now : -9 };
   if (anim) root.scaling.setAll(0.01);
@@ -599,7 +621,7 @@ export function place(t, x, z, rot, sd, anim, id) {
   W.folk.forEach((f) => { if (f.free && Math.hypot(f.g.position.x - x, f.g.position.z - z) < d.r) { const p = freePoint(); if (p) { f.g.position.copyFrom(p); f.tgt = null; } } });
   return it;
 }
-export function removeItem(it, anim) { W.items = W.items.filter((i) => i !== it); W.plazas = W.plazas.filter((p) => p.id !== it.id); W.shadowDirty = true; const hadWalk = !!it.walk; dropWalk(it); const nb = W.loading ? [] : neighbours(it.x, it.z, DEF[it.type].r + 10); if (!W.loading && (hadWalk || graded(it.type))) { if (graded(it.type)) { regrade(); nb.forEach((o) => DEF[o.type].door != null && makeWalk(o)); } rebuildLines(it.x, it.z); buildGraph(); } if (!W.loading) { decorateSoon(nb); refreshScatter(); } [...(it.smoke || []), ...(it.sparks || [])].forEach((ps) => { ps.stop(); setTimeout(() => ps.dispose(), 5000); }); if (anim) { it.dying = W.now; W.dying.push(it); } else it.root.dispose(); }
+export function removeItem(it, anim) { TREES.dirty = true; W.items = W.items.filter((i) => i !== it); W.plazas = W.plazas.filter((p) => p.id !== it.id); W.shadowDirty = true; const hadWalk = !!it.walk; dropWalk(it); const nb = W.loading ? [] : neighbours(it.x, it.z, DEF[it.type].r + 10); if (!W.loading && (hadWalk || graded(it.type))) { if (graded(it.type)) { regrade(); nb.forEach((o) => DEF[o.type].door != null && makeWalk(o)); } rebuildLines(it.x, it.z); buildGraph(); } if (!W.loading) { decorateSoon(nb); refreshScatter(); } [...(it.smoke || []), ...(it.sparks || [])].forEach((ps) => { ps.stop(); setTimeout(() => ps.dispose(), 5000); }); if (anim) { it.dying = W.now; W.dying.push(it); } else it.root.dispose(); }
 W.dying = [];
 export const itemData = (i) => [i.type, +i.x.toFixed(2), +i.z.toFixed(2), +i.rot.toFixed(3), i.sd];
 export function plantGrove(cx, cz, seed, anim, idFor) {
@@ -621,7 +643,7 @@ function planGraph(f, road) {
   const cand = q.slice(Math.min(q.length - 1, road ? 15 : 6)), goal = cand[(Math.random() * cand.length) | 0], path = []; let k = goal;
   while (k !== f.node && k != null && k !== -1) { path.unshift(k); k = prev.get(k); } f.path = path;
 }
-export const popTarget = () => Math.min(60, 4 + W.items.reduce((s, i) => s + (DEF[i.type].pop || 0), 0));
+export const popTarget = () => Math.min(W.maxFolk || 60, 4 + W.items.reduce((s, i) => s + (DEF[i.type].pop || 0), 0));
 export function syncSleighs() {
   const roadNodes = W.nodes.map((n, i) => (n.k === 'road' ? i : -1)).filter((i) => i >= 0), want = roadNodes.length ? Math.min(2, 1 + (roadNodes.length > 90)) : 0;
   while (W.sleighs.length < want) { const s = { g: sleigh(), side: 1, sp: 1.05, ph: 0, path: [], wait: 0, sl: 1 }; s.node = roadNodes[(Math.random() * roadNodes.length) | 0]; s.g.position.set(W.nodes[s.node].x, 0, W.nodes[s.node].z); W.sleighs.push(s); }

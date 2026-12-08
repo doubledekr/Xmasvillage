@@ -130,7 +130,7 @@ export function normalOf(t, strength = 2.5) {
 export function M(hex, em, ei = 1, rough = 0.82) {
   const k = hex + (em || '') + ei + rough;
   if (cache[k]) return cache[k];
-  return (cache[k] = P('m' + k, { color: hex, rough, emissive: em ? c3(em).scale(ei) : null }));
+  const m = (cache[k] = P('m' + k, { color: hex, rough, emissive: em ? c3(em).scale(ei) : null })); if (!em && rough >= 0.5) m.metadata = { flat: true }; return m;
 }
 function texMat(name, t, opts = {}) {
   const m = P(name, { tex: t, rough: opts.rough ?? 0.88, bump: opts.bump === false ? null : opts.bump || (opts.emissive ? null : normalOf(t, opts.relief || 2.5)), bumpLevel: opts.bumpLevel ?? 0.7 });
@@ -235,6 +235,8 @@ export function bake(root, wobble = 0) {
   for (const m of root.getChildMeshes(false)) {
     if (kept(m) || !m.material || !m.getTotalVertices()) continue;
     m.computeWorldMatrix(true);
+    // plain painted surfaces (no texture, no glow) all fold into one vertex-coloured mesh: one draw call instead of a dozen
+    const fm = m.material; if (fm.metadata && fm.metadata.flat && fm.metallic === 0 && fm !== K.mats.SNOW && fm.alpha === 1 && fm.backFaceCulling && !m.isVerticesDataPresent(VertexBuffer.ColorKind)) { const c = fm.albedoColor, n = m.getTotalVertices(), a = new Float32Array(n * 4); for (let i = 0; i < n; i++) { a[i * 4] = c.r; a[i * 4 + 1] = c.g; a[i * 4 + 2] = c.b; a[i * 4 + 3] = 1; } m.setVerticesData(VertexBuffer.ColorKind, a); m.material = K.mats.VC; }
     const k = m.material.uniqueId + (m.isVerticesDataPresent(VertexBuffer.ColorKind) ? 'c' : '');
     if (!groups.has(k)) groups.set(k, []); groups.get(k).push(m);
   }
@@ -268,7 +270,7 @@ export function crook(mesh, seed) {
   const nrm = []; VertexData.ComputeNormals(pos, mesh.getIndices(), nrm); mesh.setVerticesData(VertexBuffer.NormalKind, nrm, false);
   mesh.refreshBoundingInfo();
   // baked-mask style weathering: walls darken softly toward the ground
-  const n = pos.length / 3, col = new Float32Array(n * 4);
-  for (let i = 0; i < n; i++) { const y = pos[i * 3 + 1], k = Math.min(1, 0.74 + 0.26 * ss(-0.1, 1.3, y) + 0.05 * vnoise(pos[i * 3] * 3 + o, pos[i * 3 + 2] * 3)); col[i * 4] = k; col[i * 4 + 1] = k * 0.99; col[i * 4 + 2] = k * 0.97; col[i * 4 + 3] = 1; }
+  const n = pos.length / 3, col = new Float32Array(n * 4), old = mesh.getVerticesData(VertexBuffer.ColorKind);
+  for (let i = 0; i < n; i++) { const y = pos[i * 3 + 1], k = Math.min(1, 0.74 + 0.26 * ss(-0.1, 1.3, y) + 0.05 * vnoise(pos[i * 3] * 3 + o, pos[i * 3 + 2] * 3)); col[i * 4] = k * (old ? old[i * 4] : 1); col[i * 4 + 1] = k * 0.99 * (old ? old[i * 4 + 1] : 1); col[i * 4 + 2] = k * 0.97 * (old ? old[i * 4 + 2] : 1); col[i * 4 + 3] = 1; }
   mesh.setVerticesData(VertexBuffer.ColorKind, col, false);
 }

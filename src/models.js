@@ -202,7 +202,7 @@ export function templates() {
   };
   return TPL;
 }
-const tree = (p, tpl, x, z, s, ry = 0, sy = 1) => { if (Array.isArray(tpl)) tpl = tpl[Math.abs(Math.floor((x * 7.3 + z * 13.1 + ry * 5.7 + s * 3.3) * 10)) % tpl.length]; const m = tpl.clone('tree'); m.setEnabled(true); m.parent = p; m.position.set(x, 0, z); m.scaling.set(s, s * sy, s); m.rotation.y = ry; return m; };
+const tree = (p, tpl, x, z, s, ry = 0, sy = 1) => { if (Array.isArray(tpl)) tpl = tpl[Math.abs(Math.floor((x * 7.3 + z * 13.1 + ry * 5.7 + s * 3.3) * 10)) % tpl.length]; const m = tpl.clone('tree'); m.metadata = { tpl }; m.setEnabled(true); m.parent = p; m.position.set(x, 0, z); m.scaling.set(s, s * sy, s); m.rotation.y = ry; return m; };
 
 // ---------- people ----------
 const COATS = ['#b83a3a', '#2f5d8c', '#2d6b4a', '#7a4a8c', '#d08a2a', '#3a3f4a', '#9a2f55', '#406b8a', '#6b4a2e', '#2a2f3a'], HATS = ['#c8323c', '#f4f7fb', '#2d6b4a', '#e3b23c', '#4da6ff', '#d9567a', '#3a3f4a'], SKIN = ['#f1c9a5', '#d9a27a', '#a86b45', '#6e4429', '#e8b896'];

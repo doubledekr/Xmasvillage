@@ -26,6 +26,7 @@
       <div class="acts">
         <button class="btn go" id="install" hidden>Install</button>
         <button class="btn" id="tg-open" aria-pressed="false">Together</button>
+        <button class="btn" id="photo" aria-pressed="false">Photo</button>
         <button class="btn" id="tour" aria-pressed="false">Tour</button>
         <button class="btn" id="drift" aria-pressed="false">Drift</button>
         <button class="btn" id="villages-open">Villages</button>
@@ -75,6 +76,12 @@
         <button class="btn wide quiet" id="vl-delete">Delete this village</button>
         <p id="vl-msg" class="msg" role="status"></p>
       </div>
+    </div>
+    <div id="photobar" class="photobar" hidden role="group" aria-label="Photo mode">
+      <p class="ptip" id="ptip">Drag to frame the shot · tap something to focus on it</p>
+      <label for="ph-blur">Blur</label><input type="range" id="ph-blur" min="0" max="100" value="55">
+      <label for="ph-zoom">Zoom</label><input type="range" id="ph-zoom" min="0" max="100" value="35">
+      <div class="prow"><button class="btn" id="ph-done">Done</button><button class="btn go" id="ph-snap">Take photo</button></div>
     </div>
     <div class="stack" id="stack" role="group" aria-label="Actions">
       <button class="btn go" id="place" hidden>Place it</button>

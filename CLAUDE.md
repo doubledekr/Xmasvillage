@@ -31,4 +31,6 @@ A meditative 3D Christmas village builder in Babylon.js (plain JavaScript, Vite,
 ## Working on it
 - `npm run build`, then `npx vite preview --port 4173`. Check with Playwright screenshots (swiftshader); `window.__village` exposes `{ scene, W, camera, T, genTown, commit }`.
 - Every change to a village is an op (`item+`, `item-`, `road+`, `road-`, `stroke+`, `stroke-`, `clear`, `load`) applied locally, pushed onto undo and sent to the partner. New features should go through ops so they sync.
+- **Draw calls are the budget.** `bake()` folds every plain-coloured part (flat `M()` materials) into one vertex-coloured mesh per building; planted trees are thin instances (`treeRoot` / `flushTrees` in `world.js`, one host mesh per tree shape, each with its own geometry); yard details and chimney smoke switch off with distance (`perfTick` in `main.js`); and a governor steps quality down when the frame rate sags (`applyQuality`). Add `?quality=full` to the URL to hold full quality when testing.
+- **Photo mode** (`startPhoto` in `main.js`) uses the pipeline's depth of field; focus follows a picked point.
 - Keep phones in mind: SSAO, MSAA and bloom are desktop-only, and heavy rebuilds are local (`rebuildLines(x, z)`, `decorateSoon`).

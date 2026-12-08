@@ -83,3 +83,12 @@ body.touring .stack{opacity:0;pointer-events:none;transition:opacity .8s}
 #hint{left:max(16px,env(safe-area-inset-left,0px));right:auto;transform:none;max-width:calc(100% - 140px);text-align:left;border-radius:14px;bottom:calc(132px + env(safe-area-inset-bottom,0px))}
 @media(max-width:600px){#hint{bottom:calc(128px + env(safe-area-inset-bottom,0px))}.top{gap:6px}.acts{gap:6px}.btn{min-height:42px}h1{font-size:24px}}
 @media(min-width:900px){.stack{flex-direction:row;bottom:calc(132px + env(safe-area-inset-bottom,0px))}}
+
+/* photo mode: everything but the picture and a small panel steps aside */
+body.photo .top,body.photo .tray,body.photo .stack,body.photo #hint,body.photo #note{opacity:0;pointer-events:none;transition:opacity .4s}
+.photobar{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom,0px));width:min(380px,calc(100% - 24px));display:grid;grid-template-columns:auto 1fr;gap:8px 12px;align-items:center;background:var(--glass);border:1px solid rgba(255,255,255,.16);border-radius:20px;padding:12px 14px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);z-index:3;transition:opacity .25s}
+.photobar label{font-size:13px;font-weight:800;color:var(--soft)}
+.photobar input[type=range]{width:100%;min-height:32px;accent-color:var(--gold)}
+.photobar .ptip{grid-column:1/-1;margin:0;font-size:13px;font-weight:700;color:var(--ink);text-align:center}
+.photobar .prow{grid-column:1/-1;display:flex;gap:8px}.photobar .prow .btn{flex:1}
+.photobar.snapping{opacity:0}
