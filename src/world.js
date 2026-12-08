@@ -730,7 +730,7 @@ function scatterTemplates() {
   const cap = MeshBuilder.CreateSphere('hc', { diameter: 0.2, segments: 5 }, sc); cap.position.y = 0.12; cap.scaling.y = 0.4; holly.push(colorize(cap, '#f4f7fb'));
   for (let i = 0; i < 3; i++) { const b = MeshBuilder.CreateSphere('s', { diameter: 0.22 + r() * 0.08, segments: 5 }, sc); b.position.set((r() - 0.5) * 0.18, 0.1, (r() - 0.5) * 0.18); b.scaling.y = 0.75; shrub.push(colorize(b, '#55745d')); const c = MeshBuilder.CreateSphere('c', { diameter: 0.29, segments: 6 }, sc); c.position.set(b.position.x, 0.15, b.position.z); c.scaling.y = 0.55; shrub.push(colorize(c, '#f4f7fb')); }
   const pts = [], q = rng(77);
-  for (let i = 0; i < 1500; i++) { const x = (q() - 0.5) * 2 * (LIM + 2), z = (q() - 0.5) * 2 * (LIM + 2), n = vnoise(x * 0.16 + 4, z * 0.16), k = q(); if (n < 0 && k < 0.8) continue; const t = k < 0.8 ? 0 : k < 0.92 ? 1 : 2; pts.push([x, z, t, q() * PI * 2, 0.7 + q() * 0.8]); }
+  for (let i = 0; i < 1500; i++) { const x = (q() - 0.5) * 2 * (LIM + 2), z = (q() - 0.5) * 2 * (LIM + 2), n = vnoise(x * 0.16 + 4, z * 0.16), k = q(); if ((n < 0 && k < 0.8) || k >= 0.89) continue; const t = k < 0.8 ? 0 : k < 0.86 ? 1 : 2; pts.push([x, z, t, q() * PI * 2, 0.7 + q() * 0.8]); }
   return { meshes: [mk(tuft), mk(holly), mk(shrub)], pts };
 }
 export function refreshScatter() {

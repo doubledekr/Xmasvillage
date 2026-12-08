@@ -130,8 +130,8 @@ const ringMat = new StandardMaterial('ringm', scene); ringMat.disableLighting = 
 function setTool(t) {
   if (draft && t !== tool) finishDraft();
   tool = t; armed = false; rotOff = 0;
-  chips.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', c.dataset.t === t)); $('#erase').setAttribute('aria-pressed', t === 'erase');
-  $('#rot').hidden = !isItem(t);
+  const gi = GROUPS.findIndex(([, ks]) => ks.includes(t)); if (gi >= 0 && gi !== tab) showTab(gi);
+  chips.querySelectorAll('.chip').forEach((c) => { const on = c.dataset.t === t; c.setAttribute('aria-pressed', on); if (on && c.scrollIntoView) c.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); }); $('#erase').setAttribute('aria-pressed', t === 'erase');
   if (ghost) ghost.dispose(); ghost = null; ghostType = null;
   if (isItem(t)) { ghost = makeModel(t, 5, true); ghostType = t; ghost.getChildMeshes(false).forEach((m) => glow.addExcludedMesh(m)); ghost.setEnabled(false); }
   refresh(); hint();
@@ -154,12 +154,19 @@ function refresh() {
   } else if (tool === 'grove') rad = 3.8; else if (tool === 'raise' || tool === 'lower') rad = 3.2; else if (tool === 'erase') col = '#ff6b6b';
   ring.setEnabled(true); ring.position.set(x, hAt(x, z) + 0.15, z); ring.scaling.set(rad, 1, rad); ringMat.emissiveColor = Color3.FromHexString(col);
 }
+// which action buttons make sense right now
+function syncActions() {
+  $('#place').hidden = !(armed && isItem(tool) && touchMode);
+  $('#rot').hidden = !isItem(tool) || !!DEF[tool].nat;
+  $('#undo').disabled = !draft && !W.undo.length;
+}
 function hint(msg) {
   const h = $('#hint'), tap = touchMode ? 'Tap' : 'Click', d = DEF[tool];
-  h.textContent = msg || (isItem(tool) && d.nat ? `${tap} to plant it · right up to the woods` : isItem(tool) ? (touchMode ? (armed ? 'Tap again to place · Rotate to turn it' : 'Tap where it should go, then tap again') : 'Click to place · R turns it · it faces the nearest road')
+  h.textContent = msg || (isItem(tool) && d.nat ? `${tap} to plant it · right up to the woods` : isItem(tool) ? (touchMode ? (armed ? 'Place it, or tap elsewhere to move it · Rotate turns it' : 'Tap where it should go') : 'Click to place · R turns it · it faces the nearest road')
     : isLine(tool) ? (draft ? `${draft.pts.length} point${draft.pts.length === 1 ? '' : 's'} · keep going, then Done` : tool === 'stream' ? `${tap} along the way to run a stream · lanes that cross it get a stone bridge` : `${tap} along the way to draw a ${d.label.toLowerCase()} · ends snap to what's there`)
     : tool === 'grove' ? `${tap} to plant a stand of evergreens` : tool === 'raise' ? `${tap} to lift a gentle hill` : tool === 'lower' ? `${tap} to soften the ground` : `${tap} a piece or a line to remove it`);
   h.style.opacity = 1; clearTimeout(hint.t); const keep = armed || draft; hint.t = setTimeout(() => (h.style.opacity = keep ? 1 : 0), keep ? 8000 : 4500);
+  syncActions();
 }
 function stat() { const b = W.items.filter((i) => DEF[i.type].pop).length; $('#stat').textContent = `${villageName()} · ${b} buildings · ${W.roads.filter((r) => LANE(r.kind) && !r.auto).length} lanes · ${W.folk.length} townsfolk`; }
 function draftUI() { $('#done').hidden = $('#cancel').hidden = !draft; }
@@ -197,7 +204,8 @@ $('#undo').onclick = () => {
 };
 const rotate = () => { rotOff += PI / 8; refresh(); };
 $('#rot').onclick = rotate; $('#done').onclick = finishDraft; $('#cancel').onclick = cancelDraft;
-addEventListener('keydown', (e) => { if (e.key === 'r' || e.key === 'R') rotate(); if (e.key === 'Enter' && draft) finishDraft(); if (e.key === 'Escape' && draft) cancelDraft(); if ((e.metaKey || e.ctrlKey) && e.key === 'z') { e.preventDefault(); $('#undo').click(); } });
+$('#place').onclick = () => { if (armed && hover) act(hover); };
+addEventListener('keydown', (e) => { if (e.target.tagName === 'INPUT') return; if (e.key === 'r' || e.key === 'R') rotate(); if (e.key === 'Enter' && draft) finishDraft(); if (e.key === 'Escape') { if (draft) cancelDraft(); else if (armed) { armed = false; refresh(); hint(); } else if (tool === 'erase') setTool(GROUPS[tab][1][0]); } if (e.target.tagName !== 'INPUT' && (e.key === 'Delete' || e.key === 'Backspace')) setTool('erase'); if ((e.metaKey || e.ctrlKey) && e.key === 'z') { e.preventDefault(); $('#undo').click(); } });
 $('#drift').onclick = (e) => { camera.useAutoRotationBehavior = !camera.useAutoRotationBehavior; if (camera.autoRotationBehavior) { camera.autoRotationBehavior.idleRotationSpeed = 0.08; camera.autoRotationBehavior.idleRotationWaitTime = 1500; camera.autoRotationBehavior.idleRotationSpinupTime = 2000; } e.currentTarget.setAttribute('aria-pressed', camera.useAutoRotationBehavior); };
 // ---------- villages: several kept on this phone, and shared ones when building together ----------
 const NAMES = ['Holly Hollow', 'Snowberry', 'Pinecrest', 'Frostfield', 'Candlewick', 'Evergreen Vale', 'Wintergate', 'Mistletoe Lane', 'Starfall', 'Juniper Glen', 'Hearthstone', 'Sleighbell Hill', 'Little Bramble', 'Fernwick', 'Lanternbrook', 'Cocoa Corner', 'Wrenfield', 'Hollyhock Green'];

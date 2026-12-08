@@ -163,7 +163,7 @@ function tierMesh(p, rnd, r, h, yb, n, droop, col, under, snow) {
     if (top) return; const bot = put(0, yb + h * 0.12, 0, cu); for (let i = 0; i < N; i++) ind.push(bot, out[(i + 1) % N], out[i]);
   };
   build(1, 0, false, c, c.scale(1.18));
-  if (snow) build(0.7 + rnd() * 0.08, h * 0.13, true, sw, sw);
+  if (snow) build(0.64 + rnd() * 0.08, h * 0.12, true, sw, sw);
   const m = new Mesh('tier', K.scene), vd = new VertexData(); vd.positions = pos; vd.indices = ind; vd.colors = cols; vd.uvs = new Array((pos.length / 3) * 2).fill(0); const nr = []; VertexData.ComputeNormals(pos, ind, nr); vd.normals = nr; vd.applyToMesh(m); m.parent = p; return m;
 }
 // a snow-laden conifer: many tiers of drooping boughs, each with snow lying on top
@@ -699,6 +699,33 @@ B.pine = (g, r) => { const T = templates(), s = 0.7 + r() * 0.9; tree(g, r() < 0
 B.bare = (g, r) => { const T = templates(); tree(g, pick(T.bare, r), 0, 0, 1 + r() * 0.5, r() * PI * 2); return []; };
 B.birch = (g, r) => { const T = templates(); for (let i = 0; i < 1 + ((r() * 3) | 0); i++) { const m = tree(g, pick(T.birch, r), (r() - 0.5) * 0.6, (r() - 0.5) * 0.6, 0.9 + r() * 0.5, r() * PI * 2); m.rotation.x = (r() - 0.5) * 0.15; m.rotation.z = (r() - 0.5) * 0.15; } return []; };
 
+
+// ---------- the backs of buildings ----------
+// rows of [y, z of the back wall, wall width, window width, window height]; a back door, a lean-to or coal bunker,
+// a downpipe, a water butt and drifted snow, so no side of a building is blank
+const BACKS = {
+  cottage: { rows: [[0.56, -0.55, 1.3, 0.24, 0.26]], gable: [1.0, 0.2] }, stone: { rows: [[0.52, -0.6, 1.6, 0.3, 0.36]] }, cabin: { rows: [[0.55, -0.67, 1.5, 0.28, 0.28]], gable: [1.3, 0.2] },
+  nordic: { rows: [[0.62, -0.575, 1.35, 0.26, 0.34]], gable: [1.3, 0.24], white: 1 }, georgian: { rows: [[0.62, -0.6, 1.8, 0.26, 0.4], [1.3, -0.6, 1.8, 0.26, 0.4]], lead: 1 }, victorian: { rows: [[0.6, -0.625, 1.5, 0.26, 0.38], [1.45, -0.625, 1.5, 0.26, 0.38]], gable: [1.9, 0.2] },
+  townhouses: { rows: [[0.45, -0.55, 2.94, 0.24, 0.3], [1.05, -0.55, 2.94, 0.22, 0.3]], n: 5 }, shop: { rows: [[0.55, -0.65, 1.7, 0.3, 0.36]], up: [1.7, -0.65, 1.7, 0.26, 0.34] }, tea: { rows: [[0.5, -0.55, 1.3, 0.26, 0.34], [1.4, -0.55, 1.3, 0.26, 0.34]] },
+  wine: { rows: [[0.45, -0.55, 1.3, 0.28, 0.32], [1.22, -0.65, 1.5, 0.26, 0.3]], gable: [1.6, 0.22], skip: 1 }, inn: { rows: [[0.5, -0.6, 2.4, 0.3, 0.36], [1.27, -0.65, 2.5, 0.26, 0.32]], n: 4 }, post: { rows: [[0.5, -0.65, 1.7, 0.3, 0.36], [1.3, -0.65, 1.7, 0.24, 0.34]] },
+  townhall: { rows: [[0.5, -0.8, 2.4, 0.3, 0.5], [1.3, -0.8, 2.4, 0.3, 0.44]], n: 4, nodoor: 1, lead: 1 }, chapel: { rows: [[0.75, -0.8, 1.2, 0.3, 0.7]], n: 1, nodoor: 1, lead: 1 }, school: { rows: [[0.72, -0.95, 1.3, 0.26, 0.5]], gable: [1.3, 0.24], lead: 1 },
+};
+function backSide(g, type, r) {
+  const B0 = BACKS[type]; if (!B0) return;
+  const s = S(), rows = B0.rows.slice(); if (B0.up && ST.up) rows.push(B0.up);
+  const [y0, z0, W] = rows[0], doorX = B0.nodoor ? null : (r() < 0.5 ? -1 : 1) * W * (0.18 + r() * 0.12), n0 = B0.n || (W > 1.6 ? 3 : 2);
+  const bk = node(g); bk.rotation.y = PI; // a frame turned to face out of the back wall: local +z is world -z, local x is world -x
+  rows.forEach(([y, z, w, ww, wh], ri) => { for (let i = 0; i < n0; i++) { const x = n0 === 1 ? 0 : -w / 2 + (w / n0) * (i + 0.5); if (ri === 0 && doorX != null && Math.abs(x - doorX) < 0.3) continue; if (B0.skip && ri === 0 && x > 0.3) continue; const wn = win(bk, ww, wh, -x, y, -z + 0.001, B0.lead ? s.LEAD : undefined); if (B0.white) box(wn, ww + 0.1, wh + 0.1, 0.02, M('#f1ede4', null, 1, 0.6), 0, 0, -0.002); } });
+  if (B0.gable) win(bk, B0.gable[1], B0.gable[1] * 1.15, 0, B0.gable[0] + 0.3, -z0 + 0.003);
+  if (doorX != null) { door(bk, 0.24, 0.48, -doorX, -z0 + 0.001, pick(['#3a2a20', '#2c4a36', '#4a3324', '#23324d'], r)); box(g, 0.36, 0.05, 0.16, s.stone2, doorX, 0.025, z0 - 0.1); lantern(g, doorX + 0.2, 0.52, z0 - 0.05); }
+  // something leaning on the back wall
+  const sideX = doorX == null ? (r() < 0.5 ? -1 : 1) * W * 0.25 : -Math.sign(doorX) * W * 0.28, k = r();
+  if (k < 0.4) { box(g, 0.5, 0.34, 0.26, M('#5a3d26', null, 1, 0.9), sideX, 0.17, z0 - 0.14); const lid = box(g, 0.56, 0.04, 0.32, s.WOOD, sideX, 0.36, z0 - 0.15); lid.rotation.x = -0.2; box(g, 0.54, 0.05, 0.3, s.SNOW, sideX, 0.4, z0 - 0.15).rotation.x = -0.2; }
+  else if (k < 0.75) { for (let i = 0; i < 9; i++) { const l = cyl(g, 0.045, 0.045, 0.24, M(i % 2 ? '#7a5636' : '#6b4a2e'), sideX - 0.18 + (i % 4) * 0.095 + (((i / 4) | 0) % 2) * 0.045, 0.05 + ((i / 4) | 0) * 0.08, z0 - 0.13, 6); l.rotation.x = PI / 2; } box(g, 0.44, 0.04, 0.26, s.SNOW, sideX, 0.3, z0 - 0.13); }
+  else { cyl(g, 0.12, 0.12, 0.3, M('#7a5636'), sideX, 0.15, z0 - 0.15, 10); [0.06, 0.24].forEach((yy) => torus(g, 0.122, 0.01, s.DARK, sideX, yy, z0 - 0.15, 12)); cyl(g, 0.11, 0.11, 0.02, s.ICE, sideX, 0.3, z0 - 0.15, 10); }
+  const top = rows[rows.length - 1][0] + 0.35, px = (ST.flip ? 1 : -1) * (W / 2 - 0.06); cyl(g, 0.018, 0.018, top, s.DARK, px, top / 2, z0 - 0.025, 6); box(g, 0.05, 0.03, 0.05, s.DARK, px, top, z0 - 0.025);
+  [-1, 1].forEach((sd) => { if (r() < 0.6) { const m = sph(g, 0.25, s.SNOW, sd * W * 0.36, 0.02, z0 - 0.06, 7); m.scaling.set(1.1 + r() * 0.5, 0.35 + r() * 0.2, 0.4); } });
+}
 const VARIED = { stone: 1, wine: 1, tea: 1, cottage: 1, townhouses: 1, inn: 1, shop: 1, chapel: 1, townhall: 1, cabin: 1, nordic: 1, georgian: 1, victorian: 1, school: 1, post: 1 };
 // give each building its own walls, roof, trim and height from its style
 function restyle(root, type, smoke) {
@@ -714,6 +741,7 @@ export function buildPiece(type, sd) {
   const r = rng(sd), root = new TransformNode(type, K.scene); root.metadata = {};
   R = rng(Math.floor(r() * 1e9)); ST = styleOf(type, sd); SEED = sd;
   const smoke = B[type](root, r) || [];
+  backSide(root, type, r);
   if (VARIED[type]) restyle(root, type, smoke);
   root.metadata.lights = LIGHTS[type] || [];
   root.metadata.smoke = smoke;

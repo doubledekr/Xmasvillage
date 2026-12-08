@@ -72,3 +72,14 @@ body.touring #tg-status{opacity:0}
 .vrow.here{border-color:var(--gold);cursor:default}.vrow.here .vm{color:var(--gold)}
 .seg{display:flex;gap:6px;margin-top:8px}.seg .btn{flex:1}
 .sheet .msg{margin:12px 0 0;color:#ffd0b0;font-size:14px;font-weight:700}.sheet .msg:empty{display:none}
+
+/* actions sit in a column at the right, just above the tray, within thumb reach */
+.stack{position:absolute;right:max(12px,env(safe-area-inset-right,0px));bottom:calc(128px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:8px;align-items:stretch;z-index:2}
+.stack .btn{min-width:92px;min-height:46px;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+.stack .btn:disabled{opacity:.45;cursor:default}
+body.touring .stack{opacity:0;pointer-events:none;transition:opacity .8s}
+.chips{padding:4px 2px 2px}
+.chip[aria-pressed=true]{box-shadow:0 0 0 2px var(--gold)}
+#hint{left:max(16px,env(safe-area-inset-left,0px));right:auto;transform:none;max-width:calc(100% - 140px);text-align:left;border-radius:14px;bottom:calc(132px + env(safe-area-inset-bottom,0px))}
+@media(max-width:600px){#hint{bottom:calc(128px + env(safe-area-inset-bottom,0px))}.top{gap:6px}.acts{gap:6px}.btn{min-height:42px}h1{font-size:24px}}
+@media(min-width:900px){.stack{flex-direction:row;bottom:calc(132px + env(safe-area-inset-bottom,0px))}}

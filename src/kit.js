@@ -82,7 +82,7 @@ const draws = {
     x.fillStyle = '#ffe680'; x.beginPath(); x.arc(32, 12, 3.5, 0, PI * 2); x.fill(); x.strokeStyle = '#3a2416'; x.lineWidth = 4; beam(x, 0, 32, w, 32); x.lineWidth = 6; x.strokeRect(0, 0, w, h);
   },
   noise: () => (x, w, h) => { const r = rng(91); x.clearRect(0, 0, w, h); for (let i = 0; i < 140; i++) { const cx = r() * w, cy = r() * h, rad = 20 + r() * 70, g = x.createRadialGradient(cx, cy, 0, cx, cy, rad); g.addColorStop(0, `rgba(255,255,255,${0.25 + r() * 0.35})`); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; for (const ox of [-w, 0, w]) for (const oy of [-h, 0, h]) { x.save(); x.translate(ox, oy); x.fillRect(cx - rad, cy - rad, rad * 2, rad * 2); x.restore(); } } },
-  cap: () => (x, w, h) => { const r = rng(77); x.clearRect(0, 0, w, h); x.fillStyle = '#fff'; x.fillRect(0, 0, w, 40); for (let i = 0; i < 14; i++) { x.beginPath(); x.ellipse(r() * w, 30 + r() * 130, 30 + r() * 30, 22 + r() * 30, 0, 0, PI * 2); x.fill(); } },
+  cap: () => (x, w, h) => { const r = rng(77); x.clearRect(0, 0, w, h); x.fillStyle = '#fff'; x.fillRect(0, 0, w, 150); for (let i = 0; i < 26; i++) { x.beginPath(); x.ellipse((i / 26) * w + r() * 10, 150 + r() * 22, 16 + r() * 14, 14 + r() * 26, 0, 0, PI * 2); x.fill(); } },
   clock: () => (x) => {
     x.fillStyle = '#2b2a26'; x.beginPath(); x.arc(64, 64, 63, 0, PI * 2); x.fill(); x.fillStyle = '#f6edd2'; x.beginPath(); x.arc(64, 64, 56, 0, PI * 2); x.fill(); x.strokeStyle = '#2b2a26';
     for (let i = 0; i < 12; i++) { const a = (i * PI) / 6; x.lineWidth = i % 3 ? 3 : 6; beam(x, 64 + Math.cos(a) * 44, 64 + Math.sin(a) * 44, 64 + Math.cos(a) * 52, 64 + Math.sin(a) * 52); }
