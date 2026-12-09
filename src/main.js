@@ -27,7 +27,12 @@ initKit(scene);
 // ---------- camera ----------
 const camera = new ArcRotateCamera('cam', PI / 2 - 0.6, 0.95, innerWidth < innerHeight ? 52 : 36, Vector3.Zero(), scene);
 camera.lowerRadiusLimit = 4; camera.upperRadiusLimit = 70; camera.lowerBetaLimit = 0.2; camera.upperBetaLimit = 1.32;
-camera.wheelDeltaPercentage = 0.01; camera.pinchDeltaPercentage = 0.004; camera.panningSensibility = 60; camera.panningDistanceLimit = 32; camera.inertia = 0.85;
+camera.wheelDeltaPercentage = 0.006; camera.useNaturalPinchZoom = true; camera.panningDistanceLimit = 32; camera.inertia = 0.7; camera.panningInertia = 0.6;
+camera.angularSensibilityX = camera.angularSensibilityY = mobile ? 1300 : 1500;
+// a two-finger gesture is either a pinch or a pan, never both at once, so the view doesn't twitch
+{ const pi = camera.inputs.attached.pointers; if (pi) { pi.multiTouchPanAndZoom = false; pi.pinchToPanMaxDistance = 28; } }
+// the ground follows the finger at any zoom: pan speed is tied to how far away the camera is
+scene.onBeforeRenderObservable.add(() => { camera.panningSensibility = Math.max(8, canvas.clientHeight / (2 * camera.radius * Math.tan(camera.fov / 2)) / (1 - camera.panningInertia)); });
 camera.mapPanning = true; camera.minZ = 0.1; camera.maxZ = 400;
 camera.attachControl(canvas, true);
 
