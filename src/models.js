@@ -13,8 +13,10 @@ export function styleDistance(t, a, b) { const x = styleOf(t, a), y = styleOf(t,
 let ST = styleOf('', 1), SEED = 1;
 
 const S = () => K.mats;
+export const style = () => ST;
+export const TRADE_FX = {};
 let R = Math.random;
-const sign = (p, text, w, h, bg, fg, x, y, z, ry = 0, font) => {
+export const sign = (p, text, w, h, bg, fg, x, y, z, ry = 0, font) => {
   const t = signTex(text, bg, fg, font), m = P('sign', { tex: t, rough: 0.55, emissiveTex: t, emissive: new Color3(0.35, 0.32, 0.28) }); m.backFaceCulling = false;
   return plane(p, w, h, m, x, y, z, ry, true);
 };
@@ -58,7 +60,7 @@ export function win(p, w, h, x, y, z, mat, ry = 0) {
   return n;
 }
 // clay chimney pots on top of a stack
-function pots(p, x, y, z, n) { const c = M(pick(['#a0522d', '#8a4a32', '#b86a3e'], R)); for (let i = 0; i < n; i++) cyl(p, 0.035, 0.045, 0.12 + R() * 0.05, c, x + (i - (n - 1) / 2) * 0.08, y + 0.06, z, 6); }
+export function pots(p, x, y, z, n) { const c = M(pick(['#a0522d', '#8a4a32', '#b86a3e'], R)); for (let i = 0; i < n; i++) cyl(p, 0.035, 0.045, 0.12 + R() * 0.05, c, x + (i - (n - 1) / 2) * 0.08, y + 0.06, z, 6); }
 // a proper three-sided bay window: riser (or corbel when it's upstairs), framed lit panes with glazing bars,
 // corner posts, sill with snow, and a little roof with snow on it. Half-hexagon plan, w wide, standing out 0.87·w/2.
 export function bayWin(p, x, y0, z, w, h, wall, { upper = false, roof } = {}) {
@@ -93,7 +95,7 @@ export const drift = (p, x, z, s) => { const m = sph(p, 0.5, S().SNOW, x, 0, z, 
 // sized to the townsfolk: a seat at knee height (people stand about 0.42 tall)
 export const bench = (p0, x0, z0) => { const p = node(p0, x0, 0, z0), x = 0, z = 0; p.scaling.setAll(0.62); const w = M('#6b4a2e'); box(p, 0.7, 0.05, 0.22, w, x, 0.24, z); box(p, 0.7, 0.18, 0.04, w, x, 0.38, z - 0.11); [-0.3, 0.3].forEach((d) => box(p, 0.05, 0.24, 0.2, S().DARK, x + d, 0.12, z)); box(p, 0.6, 0.03, 0.18, S().SNOW, x, 0.28, z); };
 // snowmen are all a little different: size, hat, scarf, arms, buttons
-function snowman(p, x, z, r = Math.random) {
+export function snowman(p, x, z, r = Math.random) {
   const s = S().SNOW, k = 0.5 + r() * 0.22, three = r() < 0.8, n = node(p, x, 0, z); n.scaling.setAll(k); n.rotation.y = (r() - 0.5) * 0.8;
   const lean = node(n); lean.rotation.z = (r() - 0.5) * 0.12;
   sph(lean, 0.22, s, 0, 0.19, 0, 10).scaling.y = 0.92; const midY = three ? 0.5 : 0.48, headY = three ? 0.72 : 0.66;
@@ -110,7 +112,7 @@ function snowman(p, x, z, r = Math.random) {
   if (r() < 0.25) { const b = segment(lean, V(0.2, 0, 0.12), V(0.22, 0.6, 0.1), 0.012, 0.012, M('#7a5a3e'), 4); if (b) cyl(lean, 0.05, 0.02, 0.14, M('#c9a26a'), 0.2, 0.06, 0.12, 6); }
   return n;
 }
-function garland(p, pts, bulbs = 9) {
+export function garland(p, pts, bulbs = 9) {
   tube(p, pts, 0.035, M('#2f6b3f'));
   const curve = pts; for (let i = 1; i < bulbs + 1; i++) { const t = i / (bulbs + 1), f = t * (curve.length - 1), k = Math.floor(f), q = curve[k].add(curve[Math.min(k + 1, curve.length - 1)].subtract(curve[k]).scale(f - k)); sph(p, 0.03, S().BULB[i % 4], q.x, q.y - 0.03, q.z + 0.02, 4); }
 }
@@ -126,7 +128,7 @@ function wallPoly(p, pts, mat, z, sc = 0.9) {
   const m = new Mesh('wp', K.scene); vd.applyToMesh(m); m.material = mat; m.parent = p; return m;
 }
 // a roof drawn from its cross-section (left eave → right eave, across x), D deep along z: each plane gets snow and icicles
-function roofProfile(p, prof, D, roof, ends, wall) {
+export function roofProfile(p, prof, D, roof, ends, wall) {
   const s = S(); let top = prof[0];
   for (let i = 0; i < prof.length - 1; i++) {
     const [ax, ay] = prof[i], [bx, by] = prof[i + 1], L = Math.hypot(bx - ax, by - ay), ang = Math.atan2(by - ay, bx - ax), nx = -Math.sin(ang), ny = Math.cos(ang);
@@ -143,11 +145,11 @@ function roofProfile(p, prof, D, roof, ends, wall) {
 const gambrelProf = (w, y, h, ov = 0.14) => [[-w / 2 - ov, y - 0.06], [-w * 0.33, y + h * 0.62], [0, y + h], [w * 0.33, y + h * 0.62], [w / 2 + ov, y - 0.06]];
 const gambrelEnds = (w, y, h) => [[-w / 2, y], [-w * 0.33, y + h * 0.62], [0, y + h], [w * 0.33, y + h * 0.62], [w / 2, y]];
 // mansard: a steep four-sided frustum with a shallow cap
-function mansard(p, w, d, h, y, roof) {
+export function mansard(p, w, d, h, y, roof) {
   const s = S(), k = cyl(p, 0.72, 1, h * 0.7, roof, 0, y + h * 0.35, 0, 4); k.rotation.y = PI / 4; k.scaling.set(w / 1.414, 1, d / 1.414);
   const c = cyl(p, 0, 0.72, h * 0.3, s.CAP, 0, y + h * 0.85, 0, 4); c.rotation.y = PI / 4; c.scaling.set(w / 1.414, 1, d / 1.414);
 }
-function dormer(p, x, y, z, ry, wall, roof, w = 0.34) { const dn = node(p, x, y, z); dn.rotation.y = ry; box(dn, w, 0.3, 0.32, wall, 0, 0.05, 0, 0.9); gable(dn, { w: w + 0.06, d: 0.32, h: 0.2, y: 0.2, roof, gm: wall, gs: 0.9, ov: 0.05 }); win(dn, w * 0.55, 0.18, 0, 0.06, 0.161); return dn; }
+export function dormer(p, x, y, z, ry, wall, roof, w = 0.34) { const dn = node(p, x, y, z); dn.rotation.y = ry; box(dn, w, 0.3, 0.32, wall, 0, 0.05, 0, 0.9); gable(dn, { w: w + 0.06, d: 0.32, h: 0.2, y: 0.2, roof, gm: wall, gs: 0.9, ov: 0.05 }); win(dn, w * 0.55, 0.18, 0, 0.06, 0.161); return dn; }
 
 // ---------- trees ----------
 let TPL = null;
@@ -203,7 +205,7 @@ export function templates() {
   };
   return TPL;
 }
-const tree = (p, tpl, x, z, s, ry = 0, sy = 1) => { if (Array.isArray(tpl)) tpl = tpl[Math.abs(Math.floor((x * 7.3 + z * 13.1 + ry * 5.7 + s * 3.3) * 10)) % tpl.length]; const m = tpl.clone('tree'); m.metadata = { tpl }; m.setEnabled(true); m.parent = p; m.position.set(x, 0, z); m.scaling.set(s, s * sy, s); m.rotation.y = ry; return m; };
+export const tree = (p, tpl, x, z, s, ry = 0, sy = 1) => { if (Array.isArray(tpl)) tpl = tpl[Math.abs(Math.floor((x * 7.3 + z * 13.1 + ry * 5.7 + s * 3.3) * 10)) % tpl.length]; const m = tpl.clone('tree'); m.metadata = { tpl }; m.setEnabled(true); m.parent = p; m.position.set(x, 0, z); m.scaling.set(s, s * sy, s); m.rotation.y = ry; return m; };
 
 // ---------- people ----------
 const COATS = ['#b83a3a', '#2f5d8c', '#2d6b4a', '#7a4a8c', '#d08a2a', '#3a3f4a', '#9a2f55', '#406b8a', '#6b4a2e', '#2a2f3a'], HATS = ['#c8323c', '#f4f7fb', '#2d6b4a', '#e3b23c', '#4da6ff', '#d9567a', '#3a3f4a'], SKIN = ['#f1c9a5', '#d9a27a', '#a86b45', '#6e4429', '#e8b896'];
@@ -240,7 +242,7 @@ export function sleigh() {
 }
 
 // ---------- buildings ----------
-const B = {};
+export const B = {};
 B.wine = (g, r) => {
   const s = S();
   box(g, 1.3, 0.85, 1.1, s.stone, 0, 0.425, 0, 0.9); box(g, 1.5, 0.75, 1.3, s.timber, 0, 1.225, 0);
@@ -333,10 +335,11 @@ export const TRADES = [
   { key: 'barber', names: ['Barber', 'Barbershop', 'Bath House'], awn: ['#c8323c', '#f6efe6'], front: '#8a2a2e' },
 ];
 export const tradeFor = (sd, cu) => (cu && cu.trade != null ? TRADES[cu.trade % TRADES.length] : tradeOf(sd));
-export const tradeOf = (sd) => { const r = rng((sd | 0) * 31 + 7); r(); return TRADES[(r() * TRADES.length) | 0]; };
+export const tradeOf = (sd) => { const r = rng((sd | 0) * 31 + 7); r(); return TRADES[(r() * 13) | 0]; }; // the first thirteen, so older villages keep their shops
 const AWN = ['#c8323c', '#2d6b4a', '#23324d', '#8a2a4a', '#c9a04a', '#3f6e8c', '#6b1f26'];
 // facade details particular to each trade
 function shopTrade(g, tr, r) {
+  if (TRADE_FX[tr.key]) return TRADE_FX[tr.key](g, tr, r);
   const s = S(), glow = (c, k = 1.2) => M(c, c, k, 0.2), z = 0.7;
   if (tr.key === 'sweets') for (let i = 0; i < 7; i++) { const x = -0.68 + i * 0.12; cyl(g, 0.04, 0.04, 0.11, glow(pick(['#ff6b8a', '#ffd23f', '#7fd4ff', '#9fe3b0', '#ff9a45'], r), 0.9), x, 0.34, 0.63, 8); cyl(g, 0.042, 0.042, 0.02, s.CREAM, x, 0.405, 0.63, 8); }
   if (tr.key === 'apothecary') for (let i = 0; i < 9; i++) { const x = -0.7 + (i % 5) * 0.1, y = 0.3 + ((i / 5) | 0) * 0.2; cyl(g, 0.03, 0.035, 0.12, glow(pick(['#3ddc84', '#4da6ff', '#ff4d4d', '#c792ea', '#ffd23f'], r), 1.4), x, y, 0.63, 6); }
@@ -428,7 +431,7 @@ B.chapel = (g, r) => {
 };
 
 // ---------- square & street pieces ----------
-function starMesh(p, R, ri, depth, mat) {
+export function starMesh(p, R, ri, depth, mat) {
   const pos = [0, 0, depth, 0, 0, -depth];
   for (let i = 0; i < 10; i++) { const a = PI / 2 + (i * PI) / 5, rad = i % 2 ? ri : R; pos.push(Math.cos(a) * rad, Math.sin(a) * rad, 0); }
   const idx = []; for (let i = 0; i < 10; i++) { const a = 2 + i, b = 2 + ((i + 1) % 10); idx.push(0, b, a, 1, a, b); }
@@ -706,7 +709,7 @@ B.birch = (g, r) => { const T = templates(); for (let i = 0; i < 1 + ((r() * 3) 
 // ---------- the backs of buildings ----------
 // rows of [y, z of the back wall, wall width, window width, window height]; a back door, a lean-to or coal bunker,
 // a downpipe, a water butt and drifted snow, so no side of a building is blank
-const BACKS = {
+export const BACKS = {
   cottage: { rows: [[0.56, -0.55, 1.3, 0.24, 0.26]], gable: [1.0, 0.2] }, stone: { rows: [[0.52, -0.6, 1.6, 0.3, 0.36]] }, cabin: { rows: [[0.55, -0.67, 1.5, 0.28, 0.28]], gable: [1.3, 0.2] },
   nordic: { rows: [[0.62, -0.575, 1.35, 0.26, 0.34]], gable: [1.3, 0.24], white: 1 }, georgian: { rows: [[0.62, -0.6, 1.8, 0.26, 0.4], [1.3, -0.6, 1.8, 0.26, 0.4]], lead: 1 }, victorian: { rows: [[0.6, -0.625, 1.5, 0.26, 0.38], [1.45, -0.625, 1.5, 0.26, 0.38]], gable: [1.9, 0.2] },
   townhouses: { rows: [[0.45, -0.55, 2.94, 0.24, 0.3], [1.05, -0.55, 2.94, 0.22, 0.3]], n: 5 }, shop: { rows: [[0.55, -0.65, 1.7, 0.3, 0.36]], up: [1.7, -0.65, 1.7, 0.26, 0.34] }, tea: { rows: [[0.5, -0.55, 1.3, 0.26, 0.34], [1.4, -0.55, 1.3, 0.26, 0.34]] },
@@ -729,8 +732,8 @@ function backSide(g, type, r) {
   const top = rows[rows.length - 1][0] + 0.35, px = (ST.flip ? 1 : -1) * (W / 2 - 0.06); cyl(g, 0.018, 0.018, top, s.DARK, px, top / 2, z0 - 0.025, 6); box(g, 0.05, 0.03, 0.05, s.DARK, px, top, z0 - 0.025);
   [-1, 1].forEach((sd) => { if (r() < 0.6) { const m = sph(g, 0.25, s.SNOW, sd * W * 0.36, 0.02, z0 - 0.06, 7); m.scaling.set(1.1 + r() * 0.5, 0.35 + r() * 0.2, 0.4); } });
 }
-const PSCALE = { lamp: 0.64, stall: 0.58, cocoa: 0.62, chestnut: 0.62 };
-const VARIED = { stone: 1, wine: 1, tea: 1, cottage: 1, townhouses: 1, inn: 1, shop: 1, chapel: 1, townhall: 1, cabin: 1, nordic: 1, georgian: 1, victorian: 1, school: 1, post: 1 };
+export const PSCALE = { lamp: 0.64, stall: 0.58, cocoa: 0.62, chestnut: 0.62 };
+export const VARIED = { stone: 1, wine: 1, tea: 1, cottage: 1, townhouses: 1, inn: 1, shop: 1, chapel: 1, townhall: 1, cabin: 1, nordic: 1, georgian: 1, victorian: 1, school: 1, post: 1 };
 // give each building its own walls, roof, trim and height from its style
 function restyle(root, type, smoke) {
   const s = S(), v = s.VAR, map = new Map([[s.stucco, v.stucco[ST.st]], [s.stucco2, v.stucco[(ST.st + 4) % v.stucco.length]], [s.brick, v.brick[ST.br]], [s.stone, v.stone[ST.sn]], [s.WOOD, v.trim[ST.trim]], [s.hip, v.hip[ST.roof]], [s.hip2, v.hip[(ST.roof + 2) % v.hip.length]]]);
@@ -817,12 +820,12 @@ export const DECOR = {
   milkcans: { rad: 0.2, b: (p) => { [[-0.07, 0], [0.08, 0.04]].forEach(([x, z]) => { cyl(p, 0.07, 0.08, 0.26, M('#9aa3ad'), x, 0.13, z); cyl(p, 0.04, 0.05, 0.05, M('#9aa3ad'), x, 0.29, z); }); } },
 };
 // props are sized against the townsfolk (about 0.42 tall): a mailbox to the chest, a sandwich board to the waist, skis a little over head height
-const DSCALE = { bistro: 0.58, nutcracker: 0.72, mailbox: 0.62, planter: 0.75, skis: 0.42, kicksled: 0.55, shovel: 0.55, feeder: 0.62, birdhouse: 0.62, reindeer: 0.7, potTree: 0.72, sign: 0.62, notice: 0.62, wheel: 0.58, millstone: 0.7, chopblock: 0.68, wreathrack: 0.72, luggage: 0.68, urn: 0.72, bollard: 0.55, wagon: 0.78, stool: 0.6, bookcart: 0.8, streetclock: 0.72, lanternPost: 0.75, wheelbarrow: 0.7, toboggan: 0.85, sled: 0.85, bench: 1 };
+export const DSCALE = { bistro: 0.58, nutcracker: 0.72, mailbox: 0.62, planter: 0.75, skis: 0.42, kicksled: 0.55, shovel: 0.55, feeder: 0.62, birdhouse: 0.62, reindeer: 0.7, potTree: 0.72, sign: 0.62, notice: 0.62, wheel: 0.58, millstone: 0.7, chopblock: 0.68, wreathrack: 0.72, luggage: 0.68, urn: 0.72, bollard: 0.55, wagon: 0.78, stool: 0.6, bookcart: 0.8, streetclock: 0.72, lanternPost: 0.75, wheelbarrow: 0.7, toboggan: 0.85, sled: 0.85, bench: 1 };
 Object.keys(DSCALE).forEach((k) => { if (DECOR[k]) DECOR[k].rad *= Math.max(0.7, DSCALE[k]); });
 export function buildDecor(kind, r) { const root = new TransformNode('decor', K.scene), inner = node(root); inner.scaling.setAll(DSCALE[kind] || 1); DECOR[kind].b(inner, r); return root; }
 
 // warm points of light the lighting rig can borrow (local to each piece)
-const LIGHTS = { stall: [V(0.4, 1.1, 0.6)], bigtree: [V(0, 1.8, 0)], gazebo: [V(0, 1.3, 0)], inn: [V(0, 0.8, 1.2)], townhall: [V(0, 1, 1.7)], cocoa: [V(0, 1.1, 0.5)], chestnut: [V(-0.1, 1, 0.2)], shop: [V(0, 0.8, 1.2)], tea: [V(0, 0.9, 1)], wine: [V(0, 0.8, 1)], stone: [V(0.15, 0.6, 1.1)], cottage: [V(0, 0.6, 1)], lamp: [V(0, 1.85, 0)], rink: [V(0, 1.2, 0)], carolers: [V(0.85, 1.05, 0.3)], chapel: [V(0, 0.8, 1.6)], townhouses: [V(0, 0.8, 1)] };
+export const LIGHTS = { stall: [V(0.4, 1.1, 0.6)], bigtree: [V(0, 1.8, 0)], gazebo: [V(0, 1.3, 0)], inn: [V(0, 0.8, 1.2)], townhall: [V(0, 1, 1.7)], cocoa: [V(0, 1.1, 0.5)], chestnut: [V(-0.1, 1, 0.2)], shop: [V(0, 0.8, 1.2)], tea: [V(0, 0.9, 1)], wine: [V(0, 0.8, 1)], stone: [V(0.15, 0.6, 1.1)], cottage: [V(0, 0.6, 1)], lamp: [V(0, 1.85, 0)], rink: [V(0, 1.2, 0)], carolers: [V(0.85, 1.05, 0.3)], chapel: [V(0, 0.8, 1.6)], townhouses: [V(0, 0.8, 1)] };
 
 export function dog(r) {
   const o = new TransformNode('dog', K.scene); o.scaling.setAll(0.72); const parts = [], col = pick(['#8a5a2e', '#2b2622', '#c9a36a', '#f0ead8', '#6b4a2e'], r);

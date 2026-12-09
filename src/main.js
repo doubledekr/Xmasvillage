@@ -7,7 +7,7 @@ import { templates, bird } from './models.js';
 import * as lab from './models.js';
 import {
   W, DEF, GROUPS, LANE, LIM, halfW, makeTerrain, hAt, terrainChanged, ribbon, addRoad, dropRoad, nearestRoad, linesChanged,
-  flushTrees, autoRot, seatY, valid, why, pickSeed, natureUnder, natureOnLine, lightSnap, syncDogs, walkDogs, makeModel, place, removeItem, itemData, plantGrove, spawn, popTarget, walk, serialize, save, load,
+  flushTrees, autoRot, seatY, valid, why, pickSeed, natureUnder, natureOnLine, lightSnap, syncDogs, walkDogs, makeModel, pickTrade, place, removeItem, itemData, plantGrove, spawn, popTarget, walk, serialize, save, load,
   applyOp, inverseOf, newId, useStore, readStore, localKey, sharedKey,
 } from './world.js';
 import { genTown } from './town.js';
@@ -203,7 +203,7 @@ function act(p) {
   }
   let rot = autoRot(tool, x, z, 7) + rotOff, px = x, pz = z; const sn = tool === 'lights' && lightSnap(x, z); if (sn) { px = sn.x; pz = sn.z; rot = sn.rot + rotOff; }
   const no = why(tool, px, pz, rot); if (no) return hint(no);
-  commit([...natureUnder(tool, px, pz, rot).map((it) => ({ t: 'item-', id: it.id })), { t: 'item+', id: newId(), v: design ? [tool, r2(px), r2(pz), +rot.toFixed(3), design.sd, design.cu] : [tool, r2(px), r2(pz), +rot.toFixed(3), pickSeed(tool)] }]); armed = false; hint();
+  commit([...natureUnder(tool, px, pz, rot).map((it) => ({ t: 'item-', id: it.id })), { t: 'item+', id: newId(), v: design ? [tool, r2(px), r2(pz), +rot.toFixed(3), design.sd, design.cu] : tool === 'shop' ? [tool, r2(px), r2(pz), +rot.toFixed(3), pickSeed(tool), { trade: pickTrade() }] : [tool, r2(px), r2(pz), +rot.toFixed(3), pickSeed(tool)] }]); armed = false; hint();
 }
 $('#undo').onclick = () => {
   if (draft) { draft.pts.pop(); if (!draft.pts.length) draft = null; draftUI(); refresh(); hint(); return; }
@@ -560,6 +560,7 @@ scene.onBeforeRenderObservable.add(() => {
     const md = it.root.metadata;
     if (md.star) md.star.rotation.y = time * 0.6;
     if (md.spin) md.spin.rotation.z = time * 0.45;
+    if (md.tick) md.tick(time, dt);
     if (md.sway) md.sway.forEach((p, i) => { p.metadata.inner.rotation.z = Math.sin(time * 1.6 + i * 0.8) * 0.06; });
     if (md.skaters) md.skaters.forEach((s) => { s.a += dt * s.sp; s.g.position.set(Math.cos(s.a) * s.r * 1.75, 0.1, Math.sin(s.a) * s.r * 1.4); s.g.rotation.y = Math.atan2(-Math.sin(s.a) * 1.75, Math.cos(s.a) * 1.4); s.g.rotation.z = 0.1; s.g.metadata.legs.forEach((l, j) => (l.rotation.x = Math.sin(time * 3 + j * PI) * 0.4)); });
   }

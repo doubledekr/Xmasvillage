@@ -1,6 +1,8 @@
 // The village world: terrain, lanes, placed pieces, townsfolk, sleighs, smoke and saving.
 import { Color4, Matrix, Mesh, MeshBuilder, ParticleSystem, TransformNode, Quaternion, StandardMaterial, Color3, Vector3, VertexBuffer, VertexData, Curve3 } from './bjs.js';
 import { K, PI, V, rng, vnoise, ss, colorize, bake, glowTex, jit, P, normalOf, tex } from './kit.js';
+import { XDEF, XREC, XTRADE_REC, XGROUPS } from './more.js';
+import { TRADES } from './models.js';
 import { buildPiece, templates, person, sleigh, buildDecor, DECOR, dog, styleDistance, tradeFor } from './models.js';
 
 export const LIM = 28;
@@ -50,6 +52,10 @@ export const DEF = {
 };
 export const GROUPS = [['Homes', ['cottage', 'stone', 'cabin', 'nordic', 'georgian', 'victorian', 'townhouses']], ['Shops', ['shop', 'tea', 'wine', 'inn', 'post', 'smithy', 'stall']], ['Town square', ['bigtree', 'gazebo', 'townhall', 'chapel', 'school', 'windmill', 'rink', 'park', 'treelot']],
   ['Street life', ['lamp', 'lights', 'bunting', 'cocoa', 'chestnut', 'carolers', 'bench', 'snowman']], ['Lanes & water', ['road', 'path', 'fence', 'wall', 'stream']], ['Nature & land', ['pine', 'bare', 'birch', 'grove', 'raise', 'lower']]];
+Object.assign(DEF, XDEF);
+for (const [name, keys] of Object.entries(XGROUPS)) { const g = GROUPS.find((x) => x[0] === name); if (g) g[1].push(...keys); else GROUPS.splice(GROUPS.findIndex((x) => x[0] === 'Lanes & water'), 0, [name, keys]); }
+// a new shop takes whichever trade the village has least of
+export function pickTrade(near = W.items) { const n = TRADES.map(() => 0); near.forEach((o) => { if (o.type === 'shop') n[TRADES.indexOf(tradeFor(o.sd, o.cu))]++; }); const lo = Math.min(...n), c = n.map((v, i) => (v === lo ? i : -1)).filter((i) => i >= 0); return c[(Math.random() * c.length) | 0]; }
 export const LANE = (k) => k === 'road' || k === 'path' || k === 'walk';
 export const halfW = (k) => ({ road: 1.15, path: 0.55, walk: 0.32, fence: 0.12, wall: 0.2, stream: 0.55 })[k];
 const userLane = (k, rd) => (k === 'road' || k === 'path') && !rd.auto;
@@ -360,6 +366,7 @@ const TYPE_REC = {
   windmill: [['flour', 0.8, 1, 2, 'door', ['sack']], ['millstone', 0.7, 1, 1, 'side front'], ['haybale', 0.5, 1, 2, 'side back'], ['wheelbarrow', 0.4, 1, 1, 'side']],
   inn: [['luggage', 0.6, 1, 1, 'door'], ...RECIPES.inn],
 };
+Object.assign(TYPE_REC, XREC); Object.assign(TRADE_REC, XTRADE_REC);
 TYPE_REC.stone = [['wheelbarrow', 0.4, 1, 1, 'side back', ['woodpile']], ...H]; TYPE_REC.cottage = H; void SH;
 function spot(zone, w, fd, door, r, i) {
   if (zone === 'door') return [door + (i % 2 ? 0.45 : -0.45) + (r() - 0.5) * 0.06, fd / 2 + 0.22];

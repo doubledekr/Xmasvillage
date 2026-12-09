@@ -1,5 +1,6 @@
 // A fresh starting village for every new game: lanes laid over the hills, a town square,
 // shops near the middle, homes further out, lamps, lights, a stream now and then, and woods around the edge.
+import { TRADES } from './models.js';
 import { DEF, LIM, halfW, hitOf, corners, quadGap, ptBox, samples, newId, pickSeed } from './world.js';
 import { rng, PI } from './kit.js';
 
@@ -100,7 +101,9 @@ export function genTown(seed = (Math.random() * 1e9) | 0) {
   for (let k = 0; k < 40; k++) { const a = r() * PI * 2, d = 4 + r() * 15, q = r(); put(q < 0.75 ? 'pine' : q < 0.92 ? 'bare' : 'birch', SQ[0] * 0.4 + Math.cos(a) * d, SQ[1] * 0.4 + Math.sin(a) * d, r() * PI * 2); }
 
   const out = { items: {}, roads: {}, strokes: {} };
-  placed.forEach((o) => { out.items[newId()] = [o.t, +o.x.toFixed(2), +o.z.toFixed(2), +o.rot.toFixed(3), o.sd]; });
+  let shopN = 0; const shop0 = (Math.random() * 97) | 0, NTRADE = TRADES.length;
+  placed.forEach((o) => { const v = [o.t, +o.x.toFixed(2), +o.z.toFixed(2), +o.rot.toFixed(3), o.sd]; if (o.t === 'shop') v.push({ trade: (shopN++ * 7 + shop0) % NTRADE }); out.items[newId()] = v; });
+  void 0;
   roads.forEach((rd) => { out.roads[newId()] = [rd.kind, rd.pts]; });
   strokes.forEach((st) => { out.strokes[newId()] = st; });
   return out;
