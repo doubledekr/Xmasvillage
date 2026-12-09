@@ -17,8 +17,8 @@ export const DEF = {
   townhall: { label: 'Town hall', sw: '#e8e2d6', r: 1.75, foot: [2.5, 2.4], hit: [-1.26, 1.26, -0.86, 1.4], plinth: 1, pop: 2, door: 0, deco: 'civic' },
   gazebo: { label: 'Bandstand', sw: '#3f5a4c', r: 1.45, door: 0, dz: 1.55, deco: 'square' },
   bigtree: { label: 'Town tree', sw: '#2a7a4b', r: 1.55, deco: 'tree' },
-  cocoa: { label: 'Cocoa stand', sw: '#6b1f26', r: 0.85, street: 1, deco: 'vendor' },
-  chestnut: { label: 'Chestnut cart', sw: '#2c4a36', r: 0.75, street: 1, deco: 'vendor' },
+  cocoa: { label: 'Cocoa stand', sw: '#6b1f26', r: 0.58, street: 1, deco: 'vendor' },
+  chestnut: { label: 'Chestnut cart', sw: '#2c4a36', r: 0.52, street: 1, deco: 'vendor' },
   treelot: { label: 'Tree lot', sw: '#1f553b', r: 1.75 },
   carolers: { label: 'Carolers', sw: '#c8323c', r: 0.9, street: 1 },
   cabin: { label: 'Log cabin', sw: '#6b4a2e', r: 1.2, foot: [1.6, 1.3], hit: [-1.0, 1.0, -0.85, 1.45], plinth: 1, pop: 2, door: 0.25, deco: 'house' },
@@ -30,7 +30,7 @@ export const DEF = {
   smithy: { label: 'Blacksmith', sw: '#5a3d26', r: 1.3, foot: [1.8, 1.3], hit: [-1.05, 1.05, -0.85, 1.25], plinth: 1, pop: 1, door: 0.3, deco: 'shop' },
   windmill: { label: 'Windmill', sw: '#e8e2d6', r: 1.1, foot: [1.5, 1.5], hit: [-0.85, 0.85, -0.85, 1.0], plinth: 1, pop: 1, door: 0, deco: 'house' },
   rink: { label: 'Ice rink', sw: '#bfe3f2', r: 2.3, foot: [3.6, 3], hit: [-1.98, 1.98, -1.65, 1.65], plinth: 'snow', flat: 1, deco: 'rink' },
-  stall: { label: 'Market stall', sw: '#c8323c', r: 0.95, street: 1, deco: 'vendor' },
+  stall: { label: 'Market stall', sw: '#c8323c', r: 0.62, street: 1, deco: 'vendor' },
   park: { label: 'Park', sw: '#e8eef7', r: 1.3, deco: 'park' },
   road: { label: 'Road', sw: '#7b736b', tool: 1, line: 1 }, path: { label: 'Footpath', sw: '#d8d0c2', tool: 1, line: 1 },
   fence: { label: 'Rail fence', sw: '#8b6b4a', tool: 1, line: 1 }, wall: { label: 'Stone wall', sw: '#9b9a94', tool: 1, line: 1 },
@@ -38,8 +38,8 @@ export const DEF = {
   lamp: { label: 'Lamp post', sw: '#ffd58a', r: 0.3, street: 1 },
   lights: { label: 'String lights', sw: '#ff5a5a', r: 0.5, over: 1 },
   bunting: { label: 'Bunting', sw: '#d9b25a', r: 0.5, over: 1 },
-  snowman: { label: 'Snowman', sw: '#f4f7fb', r: 0.35, street: 1 },
-  bench: { label: 'Bench', sw: '#6b4a2e', r: 0.42, street: 1 },
+  snowman: { label: 'Snowman', sw: '#f4f7fb', r: 0.25, street: 1 },
+  bench: { label: 'Bench', sw: '#6b4a2e', r: 0.3, street: 1 },
   pine: { label: 'Pine', sw: '#1f553b', r: 0.5, nat: 1 },
   bare: { label: 'Winter oak', sw: '#5a4a3e', r: 0.6, nat: 1 },
   birch: { label: 'Birches', sw: '#e8e4da', r: 0.55, nat: 1 },
@@ -235,9 +235,9 @@ function fenceMesh(rd) {
   const bx = (w, h, d, col, x, y, z, ry = 0, rz = 0) => { const b = MeshBuilder.CreateBox('f', { width: w, height: h, depth: d }, sc); b.position.set(x, y, z); b.rotation.y = ry; b.rotation.z = rz; parts.push(colorize(b, col)); return b; };
   const cap = (x, y, z, k) => { const m = MeshBuilder.CreateSphere('c', { diameter: 0.13 * k, segments: 4 }, sc); m.position.set(x, y, z); m.scaling.y = 0.55; parts.push(colorize(m, '#f4f7fb')); };
   ps.forEach((p, i) => {
-    const y = hAt(p.x, p.z), ph = 0.56 + r() * 0.08; bx(0.08, ph, 0.08, wd, p.x, y + ph / 2, p.z, r() * 0.3, (r() - 0.5) * 0.06); cap(p.x, y + ph + 0.01, p.z, 1);
+    const y = hAt(p.x, p.z), ph = 0.34 + r() * 0.05; bx(0.06, ph, 0.06, wd, p.x, y + ph / 2, p.z, r() * 0.3, (r() - 0.5) * 0.06); cap(p.x, y + ph + 0.01, p.z, 1);
     if (i) { const q = ps[i - 1], dx = p.x - q.x, dz = p.z - q.z, l = Math.hypot(dx, dz), ang = Math.atan2(-dz, dx), y2 = (y + hAt(q.x, q.z)) / 2, cx = (p.x + q.x) / 2, cz = (p.z + q.z) / 2, tilt = Math.atan2(y - hAt(q.x, q.z), l);
-      [0.2, 0.44].forEach((h, k) => { const sag = (r() - 0.5) * 0.03; bx(l * 1.04, 0.05, 0.04, wd, cx, y2 + h + sag, cz, ang, tilt); bx(l * 0.98, 0.04 + r() * 0.03, 0.07, '#f4f7fb', cx, y2 + h + 0.04 + sag, cz, ang, tilt); });
+      [0.12, 0.27].forEach((h, k) => { const sag = (r() - 0.5) * 0.03; bx(l * 1.04, 0.04, 0.035, wd, cx, y2 + h + sag, cz, ang, tilt); bx(l * 0.98, 0.03 + r() * 0.02, 0.06, '#f4f7fb', cx, y2 + h + 0.03 + sag, cz, ang, tilt); });
       if (r() < 0.6) bx(l * 0.9, 0.1 + r() * 0.06, 0.32, '#eef3fa', cx, y2 + 0.03, cz, ang); }
   });
   const m = Mesh.MergeMeshes(parts, true, true); m.material = K.mats.VC; m.isPickable = false; caster(m); return [m];
@@ -247,8 +247,8 @@ function wallMesh(rd) {
   const bx = (w, h, d, col, x, y, z, ry) => { const b = MeshBuilder.CreateBox('w', { width: w, height: h, depth: d }, sc); b.position.set(x, y, z); b.rotation.y = ry; parts.push(colorize(b, col)); };
   for (let i = 1; i < ps.length; i++) {
     const p = ps[i], q = ps[i - 1], dx = p.x - q.x, dz = p.z - q.z, l = Math.hypot(dx, dz), ang = Math.atan2(-dz, dx), cx = (p.x + q.x) / 2, cz = (p.z + q.z) / 2, y = hAt(cx, cz);
-    [0, 1].forEach((c) => { const n = c ? 2 : 1; for (let k = 0; k < n; k++) { const len = (l / n) * (0.92 + r() * 0.06), off = (k - (n - 1) / 2) * (l / n); const rgb = jit('#8f8c84', 0.35, r).match(/\d+/g).map((v) => (+v).toString(16).padStart(2, '0')).join(''); bx(len, 0.19, 0.3 + r() * 0.04, '#' + rgb, cx + Math.cos(ang) * off, y + 0.1 + c * 0.2, cz - Math.sin(ang) * off, ang + (r() - 0.5) * 0.06); } });
-    bx(l * 1.02, 0.07, 0.36, '#f4f7fb', cx, y + 0.43, cz, ang);
+    [0, 1].forEach((c) => { const n = c ? 2 : 1; for (let k = 0; k < n; k++) { const len = (l / n) * (0.92 + r() * 0.06), off = (k - (n - 1) / 2) * (l / n); const rgb = jit('#8f8c84', 0.35, r).match(/\d+/g).map((v) => (+v).toString(16).padStart(2, '0')).join(''); bx(len, 0.14, 0.26 + r() * 0.04, '#' + rgb, cx + Math.cos(ang) * off, y + 0.07 + c * 0.145, cz - Math.sin(ang) * off, ang + (r() - 0.5) * 0.06); } });
+    bx(l * 1.02, 0.06, 0.31, '#f4f7fb', cx, y + 0.31, cz, ang);
   }
   const m = Mesh.MergeMeshes(parts, true, true); m.material = K.mats.VC; m.isPickable = false; caster(m); return [m];
 }
@@ -275,13 +275,13 @@ function streamMesh(rd) {
       if (best == null || seen.some((v) => Math.hypot(v[0] - p.x, v[1] - p.z) < 3)) continue;
       const q = o.s[best]; seen.push([q.x, q.z]);
       const a = o.s[Math.max(0, best - 2)], b = o.s[Math.min(o.s.length - 1, best + 2)], tx = b.x - a.x, tz = b.z - a.z, l = Math.hypot(tx, tz) || 1, ux = tx / l, uz = tz / l, ang = Math.atan2(-uz, ux);
-      const deck = hAt(q.x, q.z), lw = halfW(o.kind), L = 2 * w + 1.6, base = bed[i] + 0.1, H = deck + 0.34 - base;
+      const deck = hAt(q.x, q.z), lw = halfW(o.kind), L = 2 * w + 1.6, base = bed[i] + 0.1, H = deck + 0.26 - base;
       [-1, 1].forEach((sd) => {
         const ox = q.x - uz * sd * (lw + 0.1), oz = q.z + ux * sd * (lw + 0.1);
         for (let k = 0; k < 4; k++) { const t = (k - 1.5) / 4 * L, len = L / 4 * 0.97; const bk = MeshBuilder.CreateBox('br', { width: len, height: H, depth: 0.22 }, sc); bk.position.set(ox + ux * t, base + H / 2 + (r() - 0.5) * 0.02, oz + uz * t); bk.rotation.y = ang; parts.push(colorize(bk, ['#8f8c84', '#9b978e', '#85827a', '#a19c92'][(k + (sd > 0 ? 1 : 0)) % 4])); }
-        const capB = MeshBuilder.CreateBox('bc', { width: L * 1.02, height: 0.08, depth: 0.28 }, sc); capB.position.set(ox, deck + 0.38, oz); capB.rotation.y = ang; parts.push(colorize(capB, '#f4f7fb'));
+        const capB = MeshBuilder.CreateBox('bc', { width: L * 1.02, height: 0.08, depth: 0.28 }, sc); capB.position.set(ox, deck + 0.3, oz); capB.rotation.y = ang; parts.push(colorize(capB, '#f4f7fb'));
         const ar = MeshBuilder.CreateCylinder('ar', { diameter: (w + 0.12) * 2, height: 0.03, tessellation: 16 }, sc); ar.position.set(ox - uz * sd * 0.12, bed[i] + 0.26, oz + ux * sd * 0.12); ar.rotation.y = ang; ar.rotation.x = PI / 2; parts.push(colorize(ar, '#1a1814'));
-        [-1, 1].forEach((e) => { const pl = MeshBuilder.CreateBox('bp', { width: 0.28, height: 0.5, depth: 0.28 }, sc); pl.position.set(ox + ux * e * L / 2, deck + 0.2, oz + uz * e * L / 2); pl.rotation.y = ang; parts.push(colorize(pl, '#8a867e')); const pc = MeshBuilder.CreateSphere('pc', { diameter: 0.3, segments: 4 }, sc); pc.position.set(pl.position.x, deck + 0.47, pl.position.z); pc.scaling.y = 0.5; parts.push(colorize(pc, '#f4f7fb')); });
+        [-1, 1].forEach((e) => { const pl = MeshBuilder.CreateBox('bp', { width: 0.26, height: 0.4, depth: 0.26 }, sc); pl.position.set(ox + ux * e * L / 2, deck + 0.15, oz + uz * e * L / 2); pl.rotation.y = ang; parts.push(colorize(pl, '#8a867e')); const pc = MeshBuilder.CreateSphere('pc', { diameter: 0.3, segments: 4 }, sc); pc.position.set(pl.position.x, deck + 0.37, pl.position.z); pc.scaling.y = 0.5; parts.push(colorize(pc, '#f4f7fb')); });
       });
     }
   }
@@ -417,14 +417,14 @@ function ties(it, root, rootY, links, r) {
     const dd = Math.hypot(o.x - it.x, o.z - it.z);
     if (t === 'lamp' && o.type === 'lamp' && dd > 2.5 && dd < 8.5) {
       // an evergreen garland swagged between two lamp posts, with lights and red bows
-      line(it.x, it.root.position.y + 1.52, it.z, o.x, o.root.position.y + 1.52, o.z, Math.min(0.55, dd * 0.07), (pts) => {
+      line(it.x, it.root.position.y + 0.98, it.z, o.x, o.root.position.y + 0.98, o.z, Math.min(0.3, dd * 0.04), (pts) => {
         const g = MeshBuilder.CreateTube('gl', { path: pts, radius: 0.035, tessellation: 5 }, sc); parts.push(colorize(g, '#2f6b3f'));
         for (let k = 1; k < pts.length - 1; k += 2) bulb(pts[k].add(V(0, -0.035, 0)), K.mats.BULB[k % 4], 0.06);
         [pts[0], pts[pts.length - 1]].forEach((p) => { const b = MeshBuilder.CreateBox('bw', { width: 0.1, height: 0.07, depth: 0.03 }, sc); b.position.copyFrom(p); parts.push(colorize(b, '#c8323c')); });
       });
     } else if (VENDORS[t] && VENDORS[o.type] && dd > 1.8 && dd < 6.5) {
       // bunting between market stalls
-      line(it.x, it.root.position.y + 1.6, it.z, o.x, o.root.position.y + (o.type === 'gazebo' ? 2 : 1.6), o.z, 0.3, (pts, ang) => {
+      line(it.x, it.root.position.y + (it.type === 'gazebo' ? 2 : 0.98), it.z, o.x, o.root.position.y + (o.type === 'gazebo' ? 2 : 0.98), o.z, 0.2, (pts, ang) => {
         const g = MeshBuilder.CreateTube('bt', { path: pts, radius: 0.008, tessellation: 3 }, sc); parts.push(colorize(g, '#d9d2c2'));
         const cols = ['#c8323c', '#f1e8d6', '#2d6b4a', '#d9b25a']; for (let k = 1; k < pts.length - 1; k++) { const f = MeshBuilder.CreateCylinder('fl', { diameterTop: 0, diameterBottom: 0.14, height: 0.17, tessellation: 3 }, sc); f.position.copyFrom(pts[k]); f.position.y -= 0.09; f.rotation.set(0, ang + PI / 6, PI); f.scaling.z = 0.15; parts.push(colorize(f, cols[k % cols.length])); }
       });
@@ -449,12 +449,12 @@ function ties(it, root, rootY, links, r) {
     let good = true; for (let lx = x0; lx <= x1 + 0.01; lx += 0.2) if (Math.abs(lx - door) > gap && !ok(lx)) { good = false; break; }
     if (good) {
       const col = ['#efe8da', '#e6dccb', '#4a5a4a'][(r() * 3) | 0];
-      segs.forEach(([a, b]) => { if (b - a < 0.15) return; const n = Math.max(1, Math.round((b - a) / 0.11));
-        for (let k = 0; k <= n; k++) { const lx = a + ((b - a) * k) / n, [x, z] = toWorld(it, lx, lz), y = hAt(x, z) - rootY; const pk = MeshBuilder.CreateBox('pk', { width: 0.045, height: 0.38, depth: 0.025 }, sc); pk.position.set(lx, y + 0.19, lz); parts.push(colorize(pk, col)); const tp = MeshBuilder.CreateSphere('ps', { diameter: 0.065, segments: 4 }, sc); tp.position.set(lx, y + 0.4, lz); tp.scaling.y = 0.55; parts.push(colorize(tp, '#f4f7fb')); }
+      segs.forEach(([a, b]) => { if (b - a < 0.15) return; const n = Math.max(1, Math.round((b - a) / 0.085));
+        for (let k = 0; k <= n; k++) { const lx = a + ((b - a) * k) / n, [x, z] = toWorld(it, lx, lz), y = hAt(x, z) - rootY; const pk = MeshBuilder.CreateBox('pk', { width: 0.035, height: 0.26, depth: 0.02 }, sc); pk.position.set(lx, y + 0.13, lz); parts.push(colorize(pk, col)); const tp = MeshBuilder.CreateSphere('ps', { diameter: 0.065, segments: 4 }, sc); tp.position.set(lx, y + 0.275, lz); tp.scaling.y = 0.55; parts.push(colorize(tp, '#f4f7fb')); }
         const [ax, az] = toWorld(it, a, lz), [bx2, bz2] = toWorld(it, b, lz), ya = (hAt(ax, az) + hAt(bx2, bz2)) / 2 - rootY;
-        [0.12, 0.29].forEach((hh) => { const rl = MeshBuilder.CreateBox('rl', { width: b - a, height: 0.03, depth: 0.02 }, sc); rl.position.set((a + b) / 2, ya + hh, lz - 0.02); parts.push(colorize(rl, col)); });
+        [0.08, 0.2].forEach((hh) => { const rl = MeshBuilder.CreateBox('rl', { width: b - a, height: 0.03, depth: 0.02 }, sc); rl.position.set((a + b) / 2, ya + hh, lz - 0.02); parts.push(colorize(rl, col)); });
         links.push([ax, az, bx2, bz2]); });
-      [door - gap, door + gap].forEach((lx) => { const [x, z] = toWorld(it, lx, lz), y = hAt(x, z) - rootY; const gp = MeshBuilder.CreateBox('gp', { width: 0.08, height: 0.5, depth: 0.08 }, sc); gp.position.set(lx, y + 0.25, lz); parts.push(colorize(gp, col)); const c = MeshBuilder.CreateSphere('gc', { diameter: 0.12, segments: 4 }, sc); c.position.set(lx, y + 0.52, lz); c.scaling.y = 0.6; parts.push(colorize(c, '#f4f7fb')); });
+      [door - gap, door + gap].forEach((lx) => { const [x, z] = toWorld(it, lx, lz), y = hAt(x, z) - rootY; const gp = MeshBuilder.CreateBox('gp', { width: 0.06, height: 0.34, depth: 0.06 }, sc); gp.position.set(lx, y + 0.17, lz); parts.push(colorize(gp, col)); const c = MeshBuilder.CreateSphere('gc', { diameter: 0.12, segments: 4 }, sc); c.position.set(lx, y + 0.36, lz); c.scaling.y = 0.6; parts.push(colorize(c, '#f4f7fb')); });
     }
   }
   if (parts.length) { const m = Mesh.MergeMeshes(parts, true, true); m.material = K.mats.VC; m.parent = root; }
@@ -481,9 +481,9 @@ function neighbourLinks(it, root, r, rootY) {
       if (!mineFirst) continue;
       if (L > 0.35) {
         const kind = q();
-        if (kind < 0.4) { bx(L + 0.05, 0.36, 0.22, '#8f8c84', cx, y + 0.18, cz, ang); bx(L + 0.08, 0.07, 0.28, '#f4f7fb', cx, y + 0.39, cz, ang); }
-        else if (kind < 0.7) { const n = Math.max(2, Math.round(L / 0.12)); for (let k = 0; k <= n; k++) { const t = k / n, px = la + (lb - la) * t, pz = lza + (lzb - lza) * t; bx(0.05, 0.42, 0.025, '#efe8da', px, y + 0.21, pz, ang); ball(0.07, '#f4f7fb', px, y + 0.44, pz, 0.5); } [0.14, 0.32].forEach((hh) => bx(L, 0.035, 0.02, '#efe8da', cx, y + hh, cz - 0.02, ang)); }
-        else { const n = Math.max(2, Math.round(L / 0.22)); for (let k = 0; k <= n; k++) { const t = k / n, px = la + (lb - la) * t, pz = lza + (lzb - lza) * t; ball(0.34, '#2f5e43', px, y + 0.2, pz, 0.9); ball(0.3, '#f4f7fb', px, y + 0.34, pz, 0.45); } }
+        if (kind < 0.4) { bx(L + 0.05, 0.26, 0.2, '#8f8c84', cx, y + 0.13, cz, ang); bx(L + 0.08, 0.06, 0.25, '#f4f7fb', cx, y + 0.29, cz, ang); }
+        else if (kind < 0.7) { const n = Math.max(2, Math.round(L / 0.12)); for (let k = 0; k <= n; k++) { const t = k / n, px = la + (lb - la) * t, pz = lza + (lzb - lza) * t; bx(0.04, 0.28, 0.02, '#efe8da', px, y + 0.14, pz, ang); ball(0.055, '#f4f7fb', px, y + 0.295, pz, 0.5); } [0.09, 0.21].forEach((hh) => bx(L, 0.035, 0.02, '#efe8da', cx, y + hh, cz - 0.02, ang)); }
+        else { const n = Math.max(2, Math.round(L / 0.22)); for (let k = 0; k <= n; k++) { const t = k / n, px = la + (lb - la) * t, pz = lza + (lzb - lza) * t; ball(0.3, '#2f5e43', px, y + 0.15, pz, 0.85); ball(0.26, '#f4f7fb', px, y + 0.26, pz, 0.42); } }
       }
       // snow heaped in the gap behind
       for (let k = 0; k < 3; k++) { const t = 0.3 + k * 0.25, gx = (la + lb) / 2 + (q() - 0.5) * 0.2, gz = cz - 0.35 - t; ball(Math.max(0.3, L * 0.9), '#f4f7fb', gx, y + 0.02, gz, 0.35); }

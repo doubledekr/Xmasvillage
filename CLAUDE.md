@@ -11,6 +11,7 @@ A meditative 3D Christmas village builder in Babylon.js (plain JavaScript, Vite,
 - **Windows:** warm emissive panes in several temperatures (`WIN`, `WINWARM`, `LEAD`, curtains, tree silhouettes); about a quarter of upper windows are dim (`WINDIM`). The flicker loop in `main.js` drives `K.mats.WINS` using each material's `metadata.tint`.
 
 ## Procedural rules
+- **One scale for everything.** A townsperson is 0.44 tall and a door about 0.6. Props and street pieces are sized against that through `DSCALE` (yard props) and `PSCALE` (lamps, stalls, carts) in `models.js`; give any new prop an entry rather than eyeballing it.
 - **Never scale whole buildings.** Variety comes from `styleOf(type, sd)` in `models.js` (walls, roof, trim, pitch, roof form, bays, dormers, porches, chimney pots, jetties…). Add new style fields only at the end of `styleOf`, so saved villages keep their look. `pickSeed()` picks the seed least like existing buildings of the same type.
 - **Everything is seeded** (`rng()` in `kit.js`); an item's `sd` is saved and synced, so both partners see the same building.
 - **Footprints:** buildings declare `foot` (graded pad and plinth) and `hit` (local x0, x1, z0, z1, covering eaves, chimneys and porches) in `DEF` (`world.js`). Placement checks use the hit boxes.

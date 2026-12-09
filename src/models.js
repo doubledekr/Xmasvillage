@@ -90,10 +90,11 @@ export const door = (p, w, h, x, z, c) => {
 export const lantern = (p, x, y, z) => { box(p, 0.1, 0.14, 0.1, S().LANTERN, x, y, z); const c = cyl(p, 0, 0.08, 0.07, S().DARK, x, y + 0.1, z, 4); c.rotation.y = PI / 4; };
 export const wreath = (p, x, y, z) => { const t = torus(p, 0.075, 0.028, M('#2a6b3f'), x, y, z); t.rotation.x = PI / 2; box(p, 0.06, 0.04, 0.02, M('#c8323c'), x, y - 0.07, z + 0.02); };
 export const drift = (p, x, z, s) => { const m = sph(p, 0.5, S().SNOW, x, 0, z, 6); m.scaling.set(s, s * 0.32, s * 0.7); };
-export const bench = (p, x, z) => { const w = M('#6b4a2e'); box(p, 0.7, 0.05, 0.22, w, x, 0.24, z); box(p, 0.7, 0.18, 0.04, w, x, 0.38, z - 0.11); [-0.3, 0.3].forEach((d) => box(p, 0.05, 0.24, 0.2, S().DARK, x + d, 0.12, z)); box(p, 0.6, 0.03, 0.18, S().SNOW, x, 0.28, z); };
+// sized to the townsfolk: a seat at knee height (people stand about 0.42 tall)
+export const bench = (p0, x0, z0) => { const p = node(p0, x0, 0, z0), x = 0, z = 0; p.scaling.setAll(0.62); const w = M('#6b4a2e'); box(p, 0.7, 0.05, 0.22, w, x, 0.24, z); box(p, 0.7, 0.18, 0.04, w, x, 0.38, z - 0.11); [-0.3, 0.3].forEach((d) => box(p, 0.05, 0.24, 0.2, S().DARK, x + d, 0.12, z)); box(p, 0.6, 0.03, 0.18, S().SNOW, x, 0.28, z); };
 // snowmen are all a little different: size, hat, scarf, arms, buttons
 function snowman(p, x, z, r = Math.random) {
-  const s = S().SNOW, k = 0.8 + r() * 0.45, three = r() < 0.8, n = node(p, x, 0, z); n.scaling.setAll(k); n.rotation.y = (r() - 0.5) * 0.8;
+  const s = S().SNOW, k = 0.5 + r() * 0.22, three = r() < 0.8, n = node(p, x, 0, z); n.scaling.setAll(k); n.rotation.y = (r() - 0.5) * 0.8;
   const lean = node(n); lean.rotation.z = (r() - 0.5) * 0.12;
   sph(lean, 0.22, s, 0, 0.19, 0, 10).scaling.y = 0.92; const midY = three ? 0.5 : 0.48, headY = three ? 0.72 : 0.66;
   if (three) sph(lean, 0.16, s, 0, midY, 0, 10); sph(lean, 0.11, s, 0, headY, 0, 10);
@@ -225,7 +226,7 @@ export function person(r, extra) {
   o.metadata = { legs, inner: g }; return o;
 }
 export function sleigh() {
-  const o = new TransformNode('sleigh', K.scene), parts = [], hb = '#5a3a26';
+  const o = new TransformNode('sleigh', K.scene); o.scaling.setAll(0.7); const parts = [], hb = '#5a3a26';
   const h = node(o, 0, 0, 0.8), c = (m, col) => { parts.push(colorize(m, col)); return m; };
   c(box(h, 0.2, 0.22, 0.6, null, 0, 0.5, 0), hb); c(box(h, 0.1, 0.3, 0.12, null, 0, 0.68, 0.3), hb).rotation.x = -0.5; c(box(h, 0.1, 0.1, 0.24, null, 0, 0.82, 0.42), hb); c(box(h, 0.03, 0.2, 0.28, null, 0, 0.7, 0.25), '#2a1c14'); c(box(h, 0.04, 0.2, 0.04, null, 0, 0.45, -0.32), '#2a1c14').rotation.x = 0.5;
   [-0.13, 0.13].forEach((x) => c(box(o, 0.03, 0.03, 0.7, null, x, 0.42, 0.45), '#c9a04a'));
@@ -726,6 +727,7 @@ function backSide(g, type, r) {
   const top = rows[rows.length - 1][0] + 0.35, px = (ST.flip ? 1 : -1) * (W / 2 - 0.06); cyl(g, 0.018, 0.018, top, s.DARK, px, top / 2, z0 - 0.025, 6); box(g, 0.05, 0.03, 0.05, s.DARK, px, top, z0 - 0.025);
   [-1, 1].forEach((sd) => { if (r() < 0.6) { const m = sph(g, 0.25, s.SNOW, sd * W * 0.36, 0.02, z0 - 0.06, 7); m.scaling.set(1.1 + r() * 0.5, 0.35 + r() * 0.2, 0.4); } });
 }
+const PSCALE = { lamp: 0.64, stall: 0.58, cocoa: 0.62, chestnut: 0.62 };
 const VARIED = { stone: 1, wine: 1, tea: 1, cottage: 1, townhouses: 1, inn: 1, shop: 1, chapel: 1, townhall: 1, cabin: 1, nordic: 1, georgian: 1, victorian: 1, school: 1, post: 1 };
 // give each building its own walls, roof, trim and height from its style
 function restyle(root, type, smoke) {
@@ -741,9 +743,11 @@ export function buildPiece(type, sd) {
   const r = rng(sd), root = new TransformNode(type, K.scene); root.metadata = {};
   R = rng(Math.floor(r() * 1e9)); ST = styleOf(type, sd); SEED = sd;
   const smoke = B[type](root, r) || [];
+  // street pieces sized against the townsfolk; people standing in them keep their own size
+  const k = PSCALE[type]; if (k) { root.getChildren().forEach((c) => { c.position.scaleInPlace(k); if (c.name !== 'person') c.scaling.scaleInPlace(k); }); smoke.forEach((p) => p.scaleInPlace(k)); if (root.metadata.sparks) root.metadata.sparks.forEach((p) => p.scaleInPlace(k)); }
   backSide(root, type, r);
   if (VARIED[type]) restyle(root, type, smoke);
-  root.metadata.lights = LIGHTS[type] || [];
+  root.metadata.lights = (LIGHTS[type] || []).map((p) => p.scale(PSCALE[type] || 1));
   root.metadata.smoke = smoke;
   return root;
 }
@@ -786,8 +790,8 @@ export const DECOR = {
   haybale: { rad: 0.3, b: (p, r) => { box(p, 0.45, 0.25, 0.3, M('#c9a24a', null, 1, 0.95), 0, 0.125, 0); box(p, 0.46, 0.05, 0.31, S().SNOW, 0, 0.27, 0); } },
   rainbarrel: { rad: 0.2, b: (p, r) => { cyl(p, 0.13, 0.13, 0.32, M('#7a5636'), 0, 0.16, 0, 10); [0.06, 0.26].forEach((y) => torus(p, 0.132, 0.01, S().DARK, 0, y, 0, 12)); cyl(p, 0.12, 0.12, 0.02, S().ICE, 0, 0.31, 0, 10); } },
   bollard: { rad: 0.15, b: (p, r) => { const n = node(p); cyl(n, 0.035, 0.035, 0.6, M('#f6efe6'), 0, 0.3, 0, 8); const pts = []; for (let k = 0; k <= 20; k++) { const a = k * 0.7; pts.push(V(Math.cos(a) * 0.037, k * 0.03, Math.sin(a) * 0.037)); } tube(n, pts, 0.01, M('#d23a48'), 4); const h = torus(n, 0.07, 0.035, M('#f6efe6'), 0.07, 0.6, 0, 10, 0.5); h.rotation.x = PI / 2; } },
-  snowman: { rad: 0.3, b: (p, r) => { const n = node(p); n.scaling.setAll(0.75); snowman(n, 0, 0, r); } },
-  snowfamily: { rad: 0.45, b: (p, r) => { const n = node(p); n.scaling.setAll(0.7); snowman(n, -0.22, 0, r); const k = snowman(n, 0.2, 0.05, r); k.scaling.scaleInPlace(0.62); if (r() < 0.5) { const c = snowman(n, 0.45, -0.05, r); c.scaling.scaleInPlace(0.45); } } },
+  snowman: { rad: 0.22, b: (p, r) => { snowman(p, 0, 0, r); } },
+  snowfamily: { rad: 0.45, b: (p, r) => { const n = node(p); n.scaling.setAll(0.95); snowman(n, -0.22, 0, r); const k = snowman(n, 0.2, 0.05, r); k.scaling.scaleInPlace(0.62); if (r() < 0.5) { const c = snowman(n, 0.45, -0.05, r); c.scaling.scaleInPlace(0.45); } } },
   shovel: { rad: 0.35, b: (p, r) => { const s = S(); sph(p, 0.3, s.SNOW, 0, 0, 0, 8).scaling.set(1, 0.55, 0.8); const sv = node(p, 0.08, 0.12, 0); sv.rotation.z = -0.35 + (r() - 0.5) * 0.3; box(sv, 0.025, 0.7, 0.025, M('#7a5a3e'), 0, 0.35, 0); box(sv, 0.16, 0.2, 0.02, M(pick(['#c8323c', '#3f6e8c', '#7d8794'], r)), 0, 0.02, 0.01); box(sv, 0.1, 0.025, 0.04, s.DARK, 0, 0.71, 0); } },
   snowballs: { rad: 0.25, b: (p, r) => { const s = S(); [[0, 0], [0.12, 0], [0.06, 0.1], [0.06, 0.04]].forEach(([x, z], i) => sph(p, 0.065, s.SNOW, x - 0.06, i === 3 ? 0.15 : 0.06, z - 0.04, 7)); } },
   wheelbarrow: { rad: 0.35, b: (p, r) => { const s = S(), wd = M('#6b4a2e'); const n = node(p); n.rotation.x = -0.12; box(n, 0.3, 0.14, 0.4, wd, 0, 0.24, 0); box(n, 0.27, 0.06, 0.37, s.SNOW, 0, 0.32, 0); [-0.1, 0.1].forEach((x) => box(n, 0.03, 0.03, 0.4, s.WOOD, x, 0.18, -0.3)); const w = torus(n, 0.08, 0.02, s.DARK, 0, 0.1, 0.24, 10); w.rotation.z = PI / 2; [-0.1, 0.1].forEach((x) => box(n, 0.03, 0.18, 0.03, s.WOOD, x, 0.09, -0.12)); if (r() < 0.6) for (let i = 0; i < 3; i++) { const l = cyl(n, 0.035, 0.035, 0.3, M('#7a5636'), (i - 1) * 0.08, 0.36, 0, 6); l.rotation.x = PI / 2; } } },
@@ -808,13 +812,16 @@ export const DECOR = {
   customer: { rad: 0.2, b: (p, r) => { const v = person(r); v.parent = p; v.rotation.y = PI; } },
   milkcans: { rad: 0.2, b: (p) => { [[-0.07, 0], [0.08, 0.04]].forEach(([x, z]) => { cyl(p, 0.07, 0.08, 0.26, M('#9aa3ad'), x, 0.13, z); cyl(p, 0.04, 0.05, 0.05, M('#9aa3ad'), x, 0.29, z); }); } },
 };
-export function buildDecor(kind, r) { const root = new TransformNode('decor', K.scene); DECOR[kind].b(root, r); return root; }
+// props are sized against the townsfolk (about 0.42 tall): a mailbox to the chest, a sandwich board to the waist, skis a little over head height
+const DSCALE = { bistro: 0.58, nutcracker: 0.72, mailbox: 0.62, planter: 0.75, skis: 0.42, kicksled: 0.55, shovel: 0.55, feeder: 0.62, birdhouse: 0.62, reindeer: 0.7, potTree: 0.72, sign: 0.62, notice: 0.62, wheel: 0.58, millstone: 0.7, chopblock: 0.68, wreathrack: 0.72, luggage: 0.68, urn: 0.72, bollard: 0.55, wagon: 0.78, stool: 0.6, bookcart: 0.8, streetclock: 0.72, lanternPost: 0.75, wheelbarrow: 0.7, toboggan: 0.85, sled: 0.85, bench: 1 };
+Object.keys(DSCALE).forEach((k) => { if (DECOR[k]) DECOR[k].rad *= Math.max(0.7, DSCALE[k]); });
+export function buildDecor(kind, r) { const root = new TransformNode('decor', K.scene), inner = node(root); inner.scaling.setAll(DSCALE[kind] || 1); DECOR[kind].b(inner, r); return root; }
 
 // warm points of light the lighting rig can borrow (local to each piece)
 const LIGHTS = { stall: [V(0.4, 1.1, 0.6)], bigtree: [V(0, 1.8, 0)], gazebo: [V(0, 1.3, 0)], inn: [V(0, 0.8, 1.2)], townhall: [V(0, 1, 1.7)], cocoa: [V(0, 1.1, 0.5)], chestnut: [V(-0.1, 1, 0.2)], shop: [V(0, 0.8, 1.2)], tea: [V(0, 0.9, 1)], wine: [V(0, 0.8, 1)], stone: [V(0.15, 0.6, 1.1)], cottage: [V(0, 0.6, 1)], lamp: [V(0, 1.85, 0)], rink: [V(0, 1.2, 0)], carolers: [V(0.85, 1.05, 0.3)], chapel: [V(0, 0.8, 1.6)], townhouses: [V(0, 0.8, 1)] };
 
 export function dog(r) {
-  const o = new TransformNode('dog', K.scene), parts = [], col = pick(['#8a5a2e', '#2b2622', '#c9a36a', '#f0ead8', '#6b4a2e'], r);
+  const o = new TransformNode('dog', K.scene); o.scaling.setAll(0.72); const parts = [], col = pick(['#8a5a2e', '#2b2622', '#c9a36a', '#f0ead8', '#6b4a2e'], r);
   const c = (m, cc = col) => { parts.push(colorize(m, cc)); return m; };
   c(box(o, 0.12, 0.11, 0.3, null, 0, 0.17, 0)); c(box(o, 0.1, 0.1, 0.12, null, 0, 0.25, 0.17)); c(box(o, 0.06, 0.05, 0.06, null, 0, 0.23, 0.25)); c(box(o, 0.03, 0.05, 0.03, null, -0.04, 0.31, 0.15), '#3a2a20'); c(box(o, 0.03, 0.05, 0.03, null, 0.04, 0.31, 0.15), '#3a2a20');
   if (r() < 0.5) c(box(o, 0.125, 0.03, 0.04, null, 0, 0.22, 0.12), '#c8323c');
