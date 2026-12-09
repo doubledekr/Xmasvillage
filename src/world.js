@@ -1,7 +1,7 @@
 // The village world: terrain, lanes, placed pieces, townsfolk, sleighs, smoke and saving.
 import { Color4, Matrix, Mesh, MeshBuilder, ParticleSystem, TransformNode, Quaternion, StandardMaterial, Color3, Vector3, VertexBuffer, VertexData, Curve3 } from './bjs.js';
 import { K, PI, V, rng, vnoise, ss, colorize, bake, glowTex, jit, P, normalOf, tex } from './kit.js';
-import { XDEF, XREC, XTRADE_REC, XGROUPS } from './more.js';
+import { XDEF, XREC, XTRADE_REC, XGROUPS, YARD_EXTRAS, role } from './more.js';
 import { TRADES } from './models.js';
 import { buildPiece, templates, person, sleigh, buildDecor, DECOR, dog, styleDistance, tradeFor } from './models.js';
 
@@ -366,7 +366,7 @@ const TYPE_REC = {
   windmill: [['flour', 0.8, 1, 2, 'door', ['sack']], ['millstone', 0.7, 1, 1, 'side front'], ['haybale', 0.5, 1, 2, 'side back'], ['wheelbarrow', 0.4, 1, 1, 'side']],
   inn: [['luggage', 0.6, 1, 1, 'door'], ...RECIPES.inn],
 };
-Object.assign(TYPE_REC, XREC); Object.assign(TRADE_REC, XTRADE_REC);
+Object.assign(TYPE_REC, XREC); Object.assign(TRADE_REC, XTRADE_REC); RECIPES.house.push(...YARD_EXTRAS);
 TYPE_REC.stone = [['wheelbarrow', 0.4, 1, 1, 'side back', ['woodpile']], ...H]; TYPE_REC.cottage = H; void SH;
 function spot(zone, w, fd, door, r, i) {
   if (zone === 'door') return [door + (i % 2 ? 0.45 : -0.45) + (r() - 0.5) * 0.06, fd / 2 + 0.22];
@@ -412,9 +412,11 @@ export function decorateSoon(list) {
 const neighbours = (x, z, rad) => W.items.filter((o) => Math.hypot(o.x - x, o.z - z) < rad);
 // pieces that reach out to their neighbours: lamp posts swagged together with garlands, market stalls
 // joined by bunting, a cobbled square under the town tree, picket fences with a gate in front of homes
-const TIED = { lamp: 1, stall: 1, cocoa: 1, chestnut: 1, bigtree: 1 };
-const VENDORS = { stall: 1, cocoa: 1, chestnut: 1, gazebo: 1 };
-const SQUARE = { gazebo: 1, cocoa: 1, chestnut: 1, stall: 1, carolers: 1, bench: 1, snowman: 1, park: 1, lamp: 1, treelot: 1 };
+// tall things that nearby lamp posts string their lights up to, and how high the string is tied
+const ANCHOR = { bigtree: 2.5, clocktower: 1.95, carousel: 1.15, ferris: 1.5, markethall: 1.1, gazebo: 2, lighthouse: 2.2, lightarch: 1.2 };
+const TIED = { lamp: 1, stall: 1, cocoa: 1, chestnut: 1, bigtree: 1, newsstand: 1, ...ANCHOR };
+const VENDORS = { stall: 1, cocoa: 1, chestnut: 1, gazebo: 1, newsstand: 1 };
+const SQUARE = { gazebo: 1, cocoa: 1, chestnut: 1, stall: 1, carolers: 1, bench: 1, snowman: 1, park: 1, lamp: 1, treelot: 1, clocktower: 1, markethall: 1, statue: 1, well: 1, fountain: 1, pump: 1, bonfire: 1, icegarden: 1, nativity: 1, giftpile: 1, northpole: 1, snowglobe: 1, guardbox: 1, postbox: 1, phonebox: 1, newsstand: 1, signpost: 1, giantwreath: 1, photosleigh: 1, carousel: 1 };
 W.plazas = [];
 function ties(it, root, rootY, links, r) {
   const sc = K.scene, parts = [], t = it.type, loc = (x, z) => toLocal(it, x, z);
@@ -429,6 +431,14 @@ function ties(it, root, rootY, links, r) {
         const g = MeshBuilder.CreateTube('gl', { path: pts, radius: 0.035, tessellation: 5 }, sc); parts.push(colorize(g, '#2f6b3f'));
         for (let k = 1; k < pts.length - 1; k += 2) bulb(pts[k].add(V(0, -0.035, 0)), K.mats.BULB[k % 4], 0.06);
         [pts[0], pts[pts.length - 1]].forEach((p) => { const b = MeshBuilder.CreateBox('bw', { width: 0.1, height: 0.07, depth: 0.03 }, sc); b.position.copyFrom(p); parts.push(colorize(b, '#c8323c')); });
+      });
+    } else if (((t === 'lamp' && ANCHOR[o.type]) || (o.type === 'lamp' && ANCHOR[t])) && dd > 1.6 && dd < 8) {
+      // a string of coloured lights from a lamp post up to the tree, the clock tower, the carousel...
+      const lamp = t === 'lamp' ? it : o, tall = t === 'lamp' ? o : it;
+      if (dd > 6.5 || W.items.some((q) => q !== tall && ANCHOR[q.type] && Math.hypot(q.x - lamp.x, q.z - lamp.z) < dd)) continue; // each lamp ties to its nearest tall neighbour only
+      line(lamp.x, lamp.root.position.y + 0.98, lamp.z, tall.x, tall.root.position.y + ANCHOR[tall.type], tall.z, Math.min(0.35, dd * 0.05), (pts) => {
+        const g = MeshBuilder.CreateTube('sl', { path: pts, radius: 0.008, tessellation: 3 }, sc); parts.push(colorize(g, '#2a2a2a'));
+        for (let k = 1; k < pts.length - 1; k++) bulb(pts[k].add(V(0, -0.03, 0)), K.mats.BULB[k % 4], 0.06);
       });
     } else if (VENDORS[t] && VENDORS[o.type] && dd > 1.8 && dd < 6.5) {
       // bunting between market stalls
@@ -641,7 +651,7 @@ export function plantGrove(cx, cz, seed, anim, idFor) {
 // ---------- townsfolk & sleighs ----------
 function freePoint(nx, nz) { for (let k = 0; k < 40; k++) { const x = nx != null ? nx + (Math.random() - 0.5) * 12 : (Math.random() - 0.5) * LIM * 1.8, z = nz != null ? nz + (Math.random() - 0.5) * 12 : (Math.random() - 0.5) * LIM * 1.8; if (Math.abs(x) > LIM || Math.abs(z) > LIM) continue; if (W.items.every((it) => clearOf(it, x, z) > 0.35)) return V(x, 0, z); } return null; }
 export function spawn(instant) {
-  const r = rng((Math.random() * 1e9) | 0), f = { g: person(r), side: r() < 0.5 ? -1 : 1, sp: 0.42 + r() * 0.3, ph: r() * 9, t: instant ? -9 : W.now, wait: r() * 2, path: [] };
+  const r = rng((Math.random() * 1e9) | 0), f = { g: role(person(r), r), side: r() < 0.5 ? -1 : 1, sp: 0.42 + r() * 0.3, ph: r() * 9, t: instant ? -9 : W.now, wait: r() * 2, path: [] };
   if (W.nodes.length && r() < 0.8) { f.node = (W.nodes.length * r()) | 0; f.g.position.set(W.nodes[f.node].x, 0, W.nodes[f.node].z); } else { const b = W.items[(r() * W.items.length) | 0], p = freePoint(b && b.x, b && b.z); if (!p) { f.g.dispose(); return; } f.free = 1; f.g.position.copyFrom(p); }
   f.g.scaling.setAll(instant ? 1 : 0.01); W.folk.push(f);
 }

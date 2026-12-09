@@ -59,7 +59,7 @@ export function genTown(seed = (Math.random() * 1e9) | 0) {
   sq.forEach((t) => { for (let k = 0; k < 14; k++) { const a = r() * PI * 2, d = (t === 'gazebo' ? 2.9 : 2.1) + r() * 1.3, x = SQ[0] + Math.cos(a) * d, z = SQ[1] + Math.sin(a) * d; if (put(t, x, z, t === 'gazebo' ? r() * PI * 2 : face(x, z, SQ[0], SQ[1]))) break; } });
 
   // ---- buildings along the lanes ----
-  const homes = (dist) => (dist < 10 ? [['shop', 4], ['tea', 1.5], ['wine', 1.5], ['inn', 1], ['townhouses', 2], ['post', 0.6], ['georgian', 1], ['victorian', 0.8]] : dist < 17 ? [['cottage', 3], ['stone', 2], ['victorian', 1.2], ['georgian', 1], ['nordic', 1.2], ['townhouses', 1], ['shop', 1], ['smithy', 0.4], ['school', 0.3]] : [['cottage', 2.5], ['stone', 2], ['cabin', 2], ['nordic', 1.5], ['windmill', 0.25]]);
+  const homes = (dist) => (dist < 10 ? [['shop', 5], ['tea', 1], ['wine', 1], ['inn', 1], ['townhouses', 1.2], ['terrace', 1], ['merchant', 1.4], ['post', 0.6], ['georgian', 0.8], ['victorian', 0.6], ['bakehouse', 0.5], ['library', 0.35], ['theatre', 0.3], ['clocktower', 0.3]] : dist < 17 ? [['cottage', 2.5], ['stone', 1.6], ['thatch', 1.4], ['victorian', 1], ['georgian', 0.8], ['nordic', 1], ['terrace', 0.8], ['townhouses', 0.6], ['shop', 1], ['vicarage', 0.4], ['alms', 0.35], ['smithy', 0.4], ['school', 0.3], ['brewery', 0.3], ['firehouse', 0.25], ['stables', 0.3]] : [['cottage', 2], ['stone', 1.6], ['thatch', 1.6], ['cabin', 2], ['nordic', 1.4], ['farm', 0.5], ['windmill', 0.25], ['watermill', 0.2], ['manor', 0.2]]);
   let inns = 0; const ONCE = { post: 1, smithy: 1, school: 1, windmill: 1 };
   for (const rd of [M, ...branches, RING].filter(Boolean)) {
     for (const sd of [1, -1]) {

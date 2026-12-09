@@ -18,6 +18,8 @@ A meditative 3D Christmas village builder in Babylon.js (plain JavaScript, Vite,
 - **Footprints:** buildings declare `foot` (graded pad and plinth) and `hit` (local x0, x1, z0, z1, covering eaves, chimneys and porches) in `DEF` (`world.js`). Placement checks use the hit boxes.
 - **Props:** `decorate()` fills sockets (`front`, `side`, `back`, `door`) from `TYPE_REC` / `TRADE_REC` / `RECIPES`: hero props with optional filler clusters, avoiding walls, lanes and neighbours. `ties()` and `neighbourLinks()` join things up: garlands between lamps, bunting between stalls, the cobbled square, picket fences, walls and hedges between close houses, and lights strung across lanes.
 - **Shops** pick a trade from `tradeOf(sd)`, which sets the sign, awning, painted shopfront, window display and the props outside.
+- **Moving parts:** a piece may set `root.metadata.tick = (time, dt) => …` (clock hands, carousel, ferris wheel, sledders, skaters, lighthouse beam). Put the moving meshes under a node passed through `fuse()` in `more.js` so each costs one draw call.
+- **New shops get their trade from `pickTrade()`** (the least common one in the village), stored as `cu.trade`; `tradeOf(sd)` only ever returns the first thirteen so older villages keep their shops.
 - **Trees:** conifers are layered drooping tiers with snow on each (`evergreenTpl`); the forest ring uses thin instances.
 
 ## Code map
@@ -27,6 +29,7 @@ A meditative 3D Christmas village builder in Babylon.js (plain JavaScript, Vite,
 | `src/world.js` | Terrain and grading, lanes/streams/bridges/junction aprons, footprints, placement, decorating and ties, townsfolk, sleighs, ops and saving |
 | `src/models.js` | Every building, trade, prop, tree, person and the sleigh; `styleOf`, `bayWin`, roof forms |
 | `src/kit.js` | Painted canvas textures, PBR materials, mesh helpers, `bake()` |
+| `src/more.js` | The bigger library: extra shop trades (`trade()`), homes (`house()`), town buildings (`civic()`), parks and rides (`park()`), festive pieces (`fest()`), small props and animals (`small()`), townsfolk roles. Each helper registers the builder, its `DEF` entry, recipe, back wall and menu group in one call |
 | `src/town.js` | A new random starting village |
 | `src/together.js` | Couples sharing villages through Supabase (RPCs `xv_*`, realtime channel per village) |
 
