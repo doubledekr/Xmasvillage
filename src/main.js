@@ -37,7 +37,7 @@ moon.autoUpdateExtends = false; moon.orthoLeft = -36; moon.orthoRight = 36; moon
 const shadow = new ShadowGenerator(2048, moon); shadow.usePercentageCloserFiltering = true; shadow.filteringQuality = ShadowGenerator.QUALITY_MEDIUM; shadow.bias = 0.0008; shadow.normalBias = 0.02; shadow.darkness = 0.35;
 shadow.getShadowMap().refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE;
 K.shadow = shadow;
-const glow = new GlowLayer('glow', scene, { mainTextureFixedSize: mobile ? 256 : 512, blurKernelSize: 48 }); glow.intensity = 1.05; K.glow = glow;
+const glow = new GlowLayer('glow', scene, { mainTextureFixedSize: mobile ? 256 : 512, blurKernelSize: 48 }); const GLOW = 0.62; glow.intensity = GLOW; K.glow = glow;
 
 // ---------- sky ----------
 {
@@ -315,20 +315,27 @@ canvas.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') 
 const fixedQ = /quality=full/.test(location.search), DPR = Math.min(devicePixelRatio, mobile ? 1.5 : 2);
 const Q = { level: 0, slow: 0, decor: 45, smoke: 28, since: 0 };
 let perfT = 0, photo = null;
+// level 1 lowers the resolution, 2 shortens detail range and thins the crowd, 3 drops the glow (it fades out, never pops), 4 lowers resolution again
+let glowT = 0;
+function fadeGlow(on) {
+  cancelAnimationFrame(glowT); if (on) glow.isEnabled = true;
+  const step = () => { const to = on ? GLOW : 0; glow.intensity += Math.sign(to - glow.intensity) * Math.min(Math.abs(to - glow.intensity), 0.02); if (glow.intensity !== to) glowT = requestAnimationFrame(step); else if (!on) glow.isEnabled = false; };
+  step();
+}
 function applyQuality(level) {
-  glow.isEnabled = level < 1;
-  engine.setHardwareScalingLevel(level < 2 ? 1 / DPR : level < 4 ? 1 / Math.min(DPR, 1) : 1.35);
-  Q.decor = level < 3 ? (mobile ? 26 : 45) : 14; Q.smoke = level < 3 ? (mobile ? 10 : 28) : 5; W.maxFolk = level < 3 ? (mobile ? 36 : 60) : 20;
-  snow.emitRate = (mobile ? 130 : 260) * (level < 3 ? 1 : 0.5); pipe.fxaaEnabled = level < 3;
+  if ((level < 3) !== glow.isEnabled || glow.intensity !== (level < 3 ? GLOW : 0)) fadeGlow(level < 3);
+  engine.setHardwareScalingLevel(level < 1 ? 1 / DPR : level < 4 ? 1 / Math.min(DPR, 1) : 1.35);
+  Q.decor = level < 2 ? (mobile ? 26 : 45) : 14; Q.smoke = level < 2 ? (mobile ? 10 : 28) : 5; W.maxFolk = level < 2 ? (mobile ? 36 : 60) : 20;
+  snow.emitRate = (mobile ? 130 : 260) * (level < 2 ? 1 : 0.5); pipe.fxaaEnabled = level < 2;
 }
 applyQuality(0);
 function perfTick(dt) {
   const cp = camera.position, far2 = Q.decor * Q.decor, smokers = [];
   for (const it of W.items) { const d2 = (it.x - cp.x) ** 2 + (it.z - cp.z) ** 2 + cp.y * cp.y; if (it.decor && it.decor.isEnabled() !== d2 < far2) it.decor.setEnabled(d2 < far2); if (it.smoke) smokers.push([d2, it]); }
   smokers.sort((a, b) => a[0] - b[0]).forEach(([, it], i) => it.smoke.forEach((ps) => { if (i < Q.smoke) { if (!ps.isStarted()) ps.start(); } else if (ps.isStarted()) ps.stop(); }));
-  if (fixedQ || photo || document.hidden || Q.level >= 4 || (Q.since += dt) < 6) return;
-  Q.slow = engine.getFps() < 26 ? Q.slow + dt : Math.max(0, Q.slow - dt);
-  if (Q.slow > 3) { Q.level++; Q.slow = 0; Q.since = 2; if (Q.level === 2 && DPR <= 1) Q.level = 3; applyQuality(Q.level); }
+  if (fixedQ || photo || document.hidden || Q.level >= 4 || (Q.since += dt) < 8) return;
+  Q.slow = engine.getFps() < 24 ? Q.slow + dt : Math.max(0, Q.slow - dt);
+  if (Q.slow > 4) { Q.level++; Q.slow = 0; Q.since = 0; if (Q.level === 1 && DPR <= 1) Q.level = 2; applyQuality(Q.level); }
 }
 
 // ---------- photo mode ----------
