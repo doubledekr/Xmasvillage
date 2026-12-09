@@ -83,12 +83,18 @@
       <label for="ph-zoom">Zoom</label><input type="range" id="ph-zoom" min="0" max="100" value="35">
       <div class="prow"><button class="btn" id="ph-done">Done</button><button class="btn go" id="ph-snap">Take photo</button></div>
     </div>
+    <div id="stylebar" class="stylebar" hidden role="group" aria-label="Restyle a building">
+      <p class="ptip" id="st-tip">Tap a building to change how it looks</p>
+      <div class="srow" id="st-opts"></div>
+      <div class="prow"><button class="btn" id="st-done">Done</button><button class="btn go" id="st-copy" disabled>Place more like this</button></div>
+    </div>
     <div class="stack" id="stack" role="group" aria-label="Actions">
       <button class="btn go" id="place" hidden>Place it</button>
       <button class="btn go" id="done" hidden>Done</button>
       <button class="btn" id="cancel" hidden>Cancel</button>
       <button class="btn" id="rot" title="Rotate (R)">Rotate</button>
       <button class="btn" id="undo" title="Undo (Ctrl+Z)">Undo</button>
+      <button class="btn" id="restyle" aria-pressed="false">Restyle</button>
       <button class="btn erase" id="erase" aria-pressed="false">Remove</button>
     </div>
     <nav class="tray" aria-label="Village pieces">

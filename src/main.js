@@ -113,6 +113,7 @@ const terrain = makeTerrain();
 const shadowMap = shadow.getShadowMap();
 
 // ---------- UI ----------
+let picked = null, design = null;
 let tool = 'cottage', rotOff = 0, hover = null, armed = false, ghost = null, ghostType = null, draft = null, draftMeshes = [], touchMode = mobile, lastTap = 0;
 const chips = $('#chips'), tabs = $('#tabs');
 let tab = 0;
@@ -129,17 +130,18 @@ const ringMat = new StandardMaterial('ringm', scene); ringMat.disableLighting = 
 
 function setTool(t) {
   if (draft && t !== tool) finishDraft();
-  tool = t; armed = false; rotOff = 0;
+  tool = t; armed = false; rotOff = 0; if (design && design.type !== t) design = null; if (t !== 'style') closeStyle();
   const gi = GROUPS.findIndex(([, ks]) => ks.includes(t)); if (gi >= 0 && gi !== tab) showTab(gi);
-  chips.querySelectorAll('.chip').forEach((c) => { const on = c.dataset.t === t; c.setAttribute('aria-pressed', on); if (on && c.scrollIntoView) c.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); }); $('#erase').setAttribute('aria-pressed', t === 'erase');
+  chips.querySelectorAll('.chip').forEach((c) => { const on = c.dataset.t === t; c.setAttribute('aria-pressed', on); if (on && c.scrollIntoView) c.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); }); $('#erase').setAttribute('aria-pressed', t === 'erase'); $('#restyle').setAttribute('aria-pressed', t === 'style');
   if (ghost) ghost.dispose(); ghost = null; ghostType = null;
-  if (isItem(t)) { ghost = makeModel(t, 5, true); ghostType = t; ghost.getChildMeshes(false).forEach((m) => glow.addExcludedMesh(m)); ghost.setEnabled(false); }
+  if (isItem(t)) { ghost = makeModel(t, design ? design.sd : 5, true, design && design.cu); ghostType = t; ghost.getChildMeshes(false).forEach((m) => glow.addExcludedMesh(m)); ghost.setEnabled(false); }
   refresh(); hint();
 }
 const sameFamily = (k) => (LANE(tool) ? LANE(k) : !LANE(k));
 function snapPt(p) { const n = nearestRoad(p.x, p.z, (k, rd) => !rd.auto && sameFamily(k)); return n && n.d < (LANE(tool) ? 1.8 : 0.9) ? { x: n.p.x, z: n.p.z, snap: 1 } : { x: p.x, z: p.z }; }
 function refresh() {
   draftMeshes.forEach((m) => m.dispose()); draftMeshes = [];
+  if (tool === 'style') { const it = W.items.find((i) => i.id === picked); if (ghost) ghost.setEnabled(false); ring.setEnabled(!!it); if (it) { const r = DEF[it.type].r; ring.position.set(it.x, hAt(it.x, it.z) + 0.15, it.z); ring.scaling.set(r, 1, r); ringMat.emissiveColor = Color3.FromHexString('#ffcf7a'); } return; }
   if (!hover) { ring.setEnabled(false); if (ghost) ghost.setEnabled(false); return; }
   let { x, z } = hover, rad = 0.8, col = '#ffcf7a';
   if (isItem(tool) && ghost) {
@@ -162,7 +164,7 @@ function syncActions() {
 }
 function hint(msg) {
   const h = $('#hint'), tap = touchMode ? 'Tap' : 'Click', d = DEF[tool];
-  h.textContent = msg || (isItem(tool) && d.nat ? `${tap} to plant it · right up to the woods` : isItem(tool) ? (touchMode ? (armed ? 'Place it, or tap elsewhere to move it · Rotate turns it' : 'Tap where it should go') : 'Click to place · R turns it · it faces the nearest road')
+  h.textContent = msg || (design && design.type === tool ? `${tap} to place copies of your design · pick another piece to stop` : isItem(tool) && d.nat ? `${tap} to plant it · right up to the woods` : isItem(tool) ? (touchMode ? (armed ? 'Place it, or tap elsewhere to move it · Rotate turns it' : 'Tap where it should go') : 'Click to place · R turns it · it faces the nearest road')
     : isLine(tool) ? (draft ? `${draft.pts.length} point${draft.pts.length === 1 ? '' : 's'} · keep going, then Done` : tool === 'stream' ? `${tap} along the way to run a stream · lanes that cross it get a stone bridge` : `${tap} along the way to draw a ${d.label.toLowerCase()} · ends snap to what's there`)
     : tool === 'grove' ? `${tap} to plant a stand of evergreens` : tool === 'raise' ? `${tap} to lift a gentle hill` : tool === 'lower' ? `${tap} to soften the ground` : `${tap} a piece or a line to remove it`);
   h.style.opacity = 1; clearTimeout(hint.t); const keep = armed || draft; hint.t = setTimeout(() => (h.style.opacity = keep ? 1 : 0), keep ? 8000 : 4500);
@@ -187,6 +189,7 @@ function act(p) {
   if (isLine(tool)) return addDraftPoint(p);
   if (tool === 'raise' || tool === 'lower') { if (Math.abs(x) > LIM + 3 || Math.abs(z) > LIM + 3) return; commit([{ t: 'stroke+', id: newId(), v: [r2(x), r2(z), tool === 'raise' ? 1 : -1] }]); return; }
   if (tool === 'grove') { const ids = plantGrove(x, z, (Math.random() * 1e9) | 0, true, () => newId()); if (!ids.length) return hint(why('pine', x, z) || 'No room for trees there'); const ops = ids.map((id) => ({ t: 'item+', id, v: itemData(W.items.find((i) => i.id === id)) })); record(ops, ids.map((id) => ({ t: 'item-', id }))); return; }
+  if (tool === 'style') { let best = null, bd = 1e9; W.items.forEach((it) => { if (!it.root.metadata.used) return; const d = Math.hypot(it.x - x, it.z - z) / (DEF[it.type].r + 0.3); if (d < 1 && d < bd) { bd = d; best = it; } }); picked = best ? best.id : null; styleUI(); return; }
   if (tool === 'erase') {
     let best = null, bd = 1e9; W.items.forEach((it) => { const d = Math.hypot(it.x - x, it.z - z) / (DEF[it.type].r + 0.3); if (d < 1 && d < bd) { bd = d; best = it; } });
     if (best) commit([{ t: 'item-', id: best.id }]);
@@ -195,7 +198,7 @@ function act(p) {
   }
   let rot = autoRot(tool, x, z, 7) + rotOff, px = x, pz = z; const sn = tool === 'lights' && lightSnap(x, z); if (sn) { px = sn.x; pz = sn.z; rot = sn.rot + rotOff; }
   const no = why(tool, px, pz, rot); if (no) return hint(no);
-  commit([...natureUnder(tool, px, pz, rot).map((it) => ({ t: 'item-', id: it.id })), { t: 'item+', id: newId(), v: [tool, r2(px), r2(pz), +rot.toFixed(3), pickSeed(tool)] }]); armed = false; hint();
+  commit([...natureUnder(tool, px, pz, rot).map((it) => ({ t: 'item-', id: it.id })), { t: 'item+', id: newId(), v: design ? [tool, r2(px), r2(pz), +rot.toFixed(3), design.sd, design.cu] : [tool, r2(px), r2(pz), +rot.toFixed(3), pickSeed(tool)] }]); armed = false; hint();
 }
 $('#undo').onclick = () => {
   if (draft) { draft.pts.pop(); if (!draft.pts.length) draft = null; draftUI(); refresh(); hint(); return; }
@@ -291,6 +294,32 @@ $('#vl-delete').onclick = (e) => {
 };
 chips.onclick = (e) => { const c = e.target.closest('.chip'); if (c) setTool(c.dataset.t); };
 $('#erase').onclick = () => setTool(tool === 'erase' ? GROUPS[tab][1][0] : 'erase');
+// ---------- restyle: change one building's look in place, or place more like it ----------
+const CYCLE = [['roof', 'Roof', 8], ['trim', 'Trim', 7], ['form', 'Roof shape', 4], ['extra', 'Feature', 4], ['trade', 'Trade', lab.TRADES.length], ['name', 'Sign', 6], ['pots', 'Chimney pots', 3, 1]];
+const FLIPS = [['up', 'Upper floor'], ['base', 'Stone base'], ['jetty', 'Overhang'], ['wing', 'Wing'], ['lead', 'Leaded windows'], ['flip', 'Mirror']];
+const PITCH = [0.85, 1, 1.2];
+function styleUI() {
+  const it = W.items.find((i) => i.id === picked), on = tool === 'style'; document.body.classList.toggle('styling', on); $('#stylebar').hidden = !on; if (!on) return;
+  $('#st-copy').disabled = !it; $('#st-tip').textContent = it ? `${DEF[it.type].label} · tap a choice to step through it` : `${touchMode ? 'Tap' : 'Click'} a building to change how it looks`;
+  const u = it ? it.root.metadata.used : [], has = (k) => k === 'roof' || k === 'trim' || k === 'lead' || (k === 'trade' ? it.type === 'shop' : u.includes(k));
+  $('#st-opts').innerHTML = !it ? '' : [['shuffle', 'Surprise me'], ['walls', 'Walls'], ...CYCLE.filter(([k]) => has(k)), ...(u.includes('pitch') ? [['pitch', 'Roof pitch']] : []), ...FLIPS.filter(([k]) => has(k))].map(([k, l]) => `<button class="btn${k === 'shuffle' ? ' go' : ''}" data-k="${k}">${l}</button>`).join('');
+  refresh();
+}
+function closeStyle() { picked = null; document.body.classList.remove('styling'); $('#stylebar').hidden = true; }
+$('#st-opts').onclick = (e) => {
+  const b = e.target.closest('[data-k]'), it = W.items.find((i) => i.id === picked); if (!b || !it) return;
+  const k = b.dataset.k, cur = { ...lab.styleOf(it.type, it.sd), ...(it.cu || {}) }; let cu = { ...(it.cu || {}) }, sd = it.sd;
+  if (k === 'shuffle') { sd = pickSeed(it.type); cu = cu.trade != null ? { trade: cu.trade } : {}; }
+  else if (k === 'walls') { cu.wall = ((cur.wall == null ? -1 : cur.wall) + 1) % 15; cu.st = (cur.st + 1) % 10; cu.br = (cur.br + 1) % 5; cu.sn = (cur.sn + 1) % 4; }
+  else if (k === 'pitch') cu.pitch = PITCH[(PITCH.findIndex((p) => p >= cur.pitch - 0.01) + 1) % 3];
+  else if (k === 'trade') cu.trade = ((cur.trade == null ? lab.TRADES.indexOf(lab.tradeOf(sd)) : cur.trade) + 1) % lab.TRADES.length;
+  else { const c = CYCLE.find((x) => x[0] === k); if (c) cu[k] = ((cur[k] - (c[3] || 0) + 1) % c[2]) + (c[3] || 0); else cu[k] = !cur[k]; }
+  const v = itemData(it).slice(0, 4); v.push(sd); if (Object.keys(cu).length) v.push(cu);
+  commit([{ t: 'item+', id: it.id, v }]); styleUI();
+};
+$('#restyle').onclick = () => { if (tool === 'style') return setTool(GROUPS[tab][1][0]); setTool('style'); styleUI(); };
+$('#st-done').onclick = () => setTool(GROUPS[tab][1][0]);
+$('#st-copy').onclick = () => { const it = W.items.find((i) => i.id === picked); if (!it) return; design = { type: it.type, sd: it.sd, cu: it.cu }; setTool(it.type); };
 
 // pointer input: taps place things, drags move the camera
 function groundAt(e) { const r = canvas.getBoundingClientRect(); const pk = scene.pick(e.clientX - r.left, e.clientY - r.top, (m) => m === terrain); return pk && pk.hit ? pk.pickedPoint.clone() : null; }
@@ -301,6 +330,11 @@ canvas.addEventListener('pointerup', (e) => {
   pointers = Math.max(0, pointers - 1); if (!down) return; const d = down; down = null;
   if (d.multi || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8 || performance.now() - d.t > 500) return;
   if (photo) { const hit = scene.pick(scene.pointerX, scene.pointerY, (m) => m.isEnabled() && m.isVisible && m.material && m.material.getClassName() === 'PBRMaterial'); const g = hit && hit.pickedPoint ? hit.pickedPoint : groundAt(e); if (g) focusOn(g); return; }
+  if (tool === 'style') { // pick the building under the pointer, roof and all
+    const r = canvas.getBoundingClientRect(), ray = scene.createPickingRay(e.clientX - r.left, e.clientY - r.top, null, camera); let best = null, bd = 1e9;
+    W.items.forEach((it) => { if (!it.root.metadata.used) return; const c = new Vector3(it.x, it.root.position.y + 0.7, it.z).subtract(ray.origin), t = Vector3.Dot(c, ray.direction), d = c.subtract(ray.direction.scale(t)).length() / (DEF[it.type].r + 0.2); if (t > 0 && d < 1 && d < bd) { bd = d; best = it; } });
+    picked = best ? best.id : null; styleUI(); return;
+  }
   const p = groundAt(e); if (!p) return; cursor(p.x, p.z);
   if (e.pointerType === 'mouse') { if (isLine(tool) && draft && performance.now() - lastTap < 350) { lastTap = 0; finishDraft(); return; } lastTap = performance.now(); hover = p; act(p); return; }
   touchMode = true;

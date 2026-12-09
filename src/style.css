@@ -92,3 +92,11 @@ body.photo .top,body.photo .tray,body.photo .stack,body.photo #hint,body.photo #
 .photobar .ptip{grid-column:1/-1;margin:0;font-size:13px;font-weight:700;color:var(--ink);text-align:center}
 .photobar .prow{grid-column:1/-1;display:flex;gap:8px}.photobar .prow .btn{flex:1}
 .photobar.snapping{opacity:0}
+
+body.styling .tray,body.styling #hint{opacity:0;pointer-events:none}
+.stylebar{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom,0px));width:min(560px,calc(100% - 24px));background:var(--glass);border:1px solid rgba(255,255,255,.16);border-radius:20px;padding:12px 14px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);z-index:3}
+.stylebar .ptip{margin:0 0 8px;font-size:13px;font-weight:700;color:var(--ink);text-align:center}
+.stylebar .srow{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;scrollbar-width:none}.stylebar .srow:empty{display:none}
+.stylebar .srow .btn{flex:none;min-height:40px;padding:0 13px;font-size:13px}
+.stylebar .prow{display:flex;gap:8px}.stylebar .prow .btn{flex:1}.stylebar .btn:disabled{opacity:.45;cursor:default}
+body.styling .stack{bottom:calc(150px + env(safe-area-inset-bottom,0px))}

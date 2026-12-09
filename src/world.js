@@ -1,7 +1,7 @@
 // The village world: terrain, lanes, placed pieces, townsfolk, sleighs, smoke and saving.
 import { Color4, Matrix, Mesh, MeshBuilder, ParticleSystem, TransformNode, Quaternion, StandardMaterial, Color3, Vector3, VertexBuffer, VertexData, Curve3 } from './bjs.js';
 import { K, PI, V, rng, vnoise, ss, colorize, bake, glowTex, jit, P, normalOf, tex } from './kit.js';
-import { buildPiece, templates, person, sleigh, buildDecor, DECOR, dog, styleDistance, tradeOf } from './models.js';
+import { buildPiece, templates, person, sleigh, buildDecor, DECOR, dog, styleDistance, tradeFor } from './models.js';
 
 export const LIM = 28;
 export const DEF = {
@@ -46,6 +46,7 @@ export const DEF = {
   grove: { label: 'Grove', sw: '#2a6b46', tool: 1 },
   raise: { label: 'Raise land', sw: '#dfe7f3', tool: 1 }, lower: { label: 'Lower land', sw: '#7f8fa8', tool: 1 },
   erase: { label: 'Remove', tool: 1 },
+  style: { label: 'Restyle', tool: 1 },
 };
 export const GROUPS = [['Homes', ['cottage', 'stone', 'cabin', 'nordic', 'georgian', 'victorian', 'townhouses']], ['Shops', ['shop', 'tea', 'wine', 'inn', 'post', 'smithy', 'stall']], ['Town square', ['bigtree', 'gazebo', 'townhall', 'chapel', 'school', 'windmill', 'rink', 'park', 'treelot']],
   ['Street life', ['lamp', 'lights', 'bunting', 'cocoa', 'chestnut', 'carolers', 'bench', 'snowman']], ['Lanes & water', ['road', 'path', 'fence', 'wall', 'stream']], ['Nature & land', ['pine', 'bare', 'birch', 'grove', 'raise', 'lower']]];
@@ -368,7 +369,7 @@ function spot(zone, w, fd, door, r, i) {
 }
 export function decorate(it) {
   if (it.decor) { it.decor.dispose(); it.decor = null; }
-  const d = DEF[it.type], rec = TYPE_REC[it.type] || (it.type === 'shop' ? TRADE_REC[tradeOf(it.sd).key] : null) || RECIPES[d.deco]; if (!rec && !TIED[it.type]) return;
+  const d = DEF[it.type], rec = TYPE_REC[it.type] || (it.type === 'shop' ? TRADE_REC[tradeFor(it.sd, it.cu).key] : null) || RECIPES[d.deco]; if (!rec && !TIED[it.type]) return;
   const r = rng(it.sd * 7 + 11), [w, fd] = footOf(d), door = d.door || 0, placed = [], root = new (it.root.constructor)('decor', K.scene);
   root.metadata = {};
   const rootY = it.root.position.y, links = neighbourLinks(it, root, r, rootY); ties(it, root, rootY, links, r);
@@ -562,8 +563,8 @@ export function pickSeed(t, near = W.items) {
   let bs = -1; for (let k = 0; k < 10; k++) { const c = k ? (Math.random() * 1e9) | 0 : best; let m = 1e9; for (const o of same) m = Math.min(m, styleDistance(t, c, o)); if (m > bs) { bs = m; best = c; } }
   return best;
 }
-export function makeModel(t, sd, ghost) {
-  const d = DEF[t], root = buildPiece(t, sd);
+export function makeModel(t, sd, ghost, cu) {
+  const d = DEF[t], root = buildPiece(t, sd, cu);
   if (d.plinth) { const [w, dd] = d.foot; const b = MeshBuilder.CreateBox('plinth', { width: w + 0.06, height: 1.6, depth: dd + 0.06 }, K.scene); b.parent = root; b.position.y = -0.79; b.material = d.plinth === 'snow' ? K.mats.SNOW : K.mats.stone2; }
   const meshes = bake(root, d.plinth ? sd || 1 : 0);
   if (ghost) { root.getChildMeshes(false).forEach((m) => { m.material = K.mats.GHOST; m.isPickable = false; }); return root; }
@@ -607,11 +608,11 @@ export function flushTrees() {
   if (moving) TREES.dirty = true; W.shadowDirty = true;
 }
 function moveSmoke(it) { it.root.computeWorldMatrix(true); const wm = it.root.getWorldMatrix(); (it.smoke || []).forEach((ps, i) => { ps.emitter = Vector3.TransformCoordinates(it.root.metadata.smoke[i], wm); }); (it.sparks || []).forEach((ps, i) => { ps.emitter = Vector3.TransformCoordinates(it.root.metadata.sparks[i], wm); }); }
-export function place(t, x, z, rot, sd, anim, id) {
+export function place(t, x, z, rot, sd, anim, id, cu) {
   const d = DEF[t]; if (!d || d.tool) return null; if (sd == null) sd = (Math.random() * 1e9) | 0; if (rot == null) rot = autoRot(t, x, z, sd);
-  const root = d.nat ? treeRoot(t, sd, rot) : makeModel(t, sd);
+  const root = d.nat ? treeRoot(t, sd, rot) : makeModel(t, sd, false, cu);
   root.rotation.y = rot; root.position.set(x, seatY(t, x, z, rot), z);
-  const it = { id: id || newId(), type: t, x, z, rot, sd, root, born: anim ? W.now : -9 };
+  const it = { id: id || newId(), type: t, x, z, rot, sd, root, born: anim ? W.now : -9 }; if (cu && Object.keys(cu).length) it.cu = cu;
   if (anim) root.scaling.setAll(0.01);
   if (root.metadata.smoke.length) it.smoke = root.metadata.smoke.map(() => smokeAt(V()));
   if (root.metadata.sparks) it.sparks = root.metadata.sparks.map(() => sparksAt(V()));
@@ -623,7 +624,7 @@ export function place(t, x, z, rot, sd, anim, id) {
 }
 export function removeItem(it, anim) { TREES.dirty = true; W.items = W.items.filter((i) => i !== it); W.plazas = W.plazas.filter((p) => p.id !== it.id); W.shadowDirty = true; const hadWalk = !!it.walk; dropWalk(it); const nb = W.loading ? [] : neighbours(it.x, it.z, DEF[it.type].r + 10); if (!W.loading && (hadWalk || graded(it.type))) { if (graded(it.type)) { regrade(); nb.forEach((o) => DEF[o.type].door != null && makeWalk(o)); } rebuildLines(it.x, it.z); buildGraph(); } if (!W.loading) { decorateSoon(nb); refreshScatter(); } [...(it.smoke || []), ...(it.sparks || [])].forEach((ps) => { ps.stop(); setTimeout(() => ps.dispose(), 5000); }); if (anim) { it.dying = W.now; W.dying.push(it); } else it.root.dispose(); }
 W.dying = [];
-export const itemData = (i) => [i.type, +i.x.toFixed(2), +i.z.toFixed(2), +i.rot.toFixed(3), i.sd];
+export const itemData = (i) => { const v = [i.type, +i.x.toFixed(2), +i.z.toFixed(2), +i.rot.toFixed(3), i.sd]; if (i.cu) v.push(i.cu); return v; };
 export function plantGrove(cx, cz, seed, anim, idFor) {
   const r = rng(seed), n = 14 + ((r() * 8) | 0), ids = [];
   for (let k = 0; k < n * 6 && ids.length < n; k++) { const a = r() * PI * 2, d = Math.sqrt(r()) * 4.6, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, q = r(), t = q < 0.95 ? 'pine' : q < 0.985 ? 'bare' : 'birch'; if (valid(t, x, z)) { const it = place(t, x, z, null, (r() * 1e9) | 0, anim, idFor ? idFor(ids.length) : undefined); if (anim) it.born = W.now + Math.random() * 0.4; ids.push(it.id); } }
@@ -694,7 +695,7 @@ export function load(data, anim) { W.plazas = [];
   W.items.slice().forEach((i) => removeItem(i, anim)); W.roads.slice().forEach(dropRoad);
   W.strokes = entries(data.strokes).map(([id, s]) => [s[0], s[1], s[2], id || newId()]); computeHeights(); updateTerrain();
   entries(data.roads).forEach(([id, [k, p]]) => addRoad(k, p, id));
-  entries(data.items).forEach(([id, d]) => { if (DEF[d[0]]) place(d[0], d[1], d[2], d[3], d[4], anim, id || undefined); });
+  entries(data.items).forEach(([id, d]) => { if (DEF[d[0]]) place(d[0], d[1], d[2], d[3], d[4], anim, id || undefined, d[5]); });
   (data.groves || []).forEach(([x, z, sd]) => plantGrove(x, z, sd));
   W.items.forEach(makeWalk); regrade(); rebuildLines(); buildGraph(); syncSleighs();
   W.loading = false; W.items.forEach(decorate); refreshScatter(); W.shadowDirty = true;
@@ -705,7 +706,7 @@ export function load(data, anim) { W.plazas = [];
 export function applyOp(op, anim = true) {
   const v = op.v;
   switch (op.t) {
-    case 'item+': { const old = W.items.find((i) => i.id === op.id); if (old) removeItem(old, false); if (DEF[v[0]]) place(v[0], v[1], v[2], v[3], v[4], anim, op.id); break; }
+    case 'item+': { const old = W.items.find((i) => i.id === op.id); if (old) removeItem(old, false); if (DEF[v[0]]) place(v[0], v[1], v[2], v[3], v[4], old && old.type === v[0] ? false : anim, op.id, v[5]); break; }
     case 'item-': { const it = W.items.find((i) => i.id === op.id); if (it) removeItem(it, anim); break; }
     case 'road+': { const old = W.roads.find((r) => r.id === op.id); if (old) dropRoad(old); linesChanged(addRoad(v[0], v[1], op.id)); break; }
     case 'road-': { const rd = W.roads.find((r) => r.id === op.id); if (rd) { dropRoad(rd); linesChanged(rd); } break; }

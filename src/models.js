@@ -286,7 +286,8 @@ B.stone = (g, r) => {
   return [V(0.55, 2.3, -0.35)];
 };
 B.cottage = (g, r) => {
-  const s = S(), q = r(), wm = q < 0.55 ? M(pick(['#b5473a', '#3f6e8c', '#5c8a5a', '#8a5a8c', '#c7843b', '#e2d3ad', '#a8b8c0', '#d6a89a', '#7a8a5a', '#e8d8b8', '#9a3a3a', '#5a6e8a'], r)) : q < 0.75 ? s.stucco : q < 0.9 ? s.brick : s.stone;
+  const s = S(), q = r(), wm0 = q < 0.55 ? M(pick(['#b5473a', '#3f6e8c', '#5c8a5a', '#8a5a8c', '#c7843b', '#e2d3ad', '#a8b8c0', '#d6a89a', '#7a8a5a', '#e8d8b8', '#9a3a3a', '#5a6e8a'], r)) : q < 0.75 ? s.stucco : q < 0.9 ? s.brick : s.stone;
+  const PA = ['#b5473a', '#3f6e8c', '#5c8a5a', '#8a5a8c', '#c7843b', '#e2d3ad', '#a8b8c0', '#d6a89a', '#7a8a5a', '#e8d8b8', '#9a3a3a', '#5a6e8a'], wm = ST.wall == null ? wm0 : ST.wall % 15 < 12 ? M(PA[ST.wall % 15]) : [s.stucco, s.brick, s.stone][ST.wall % 15 - 12];
   const h = 0.72 * ST.pitch, cx = ST.flip ? -0.38 : 0.38, half = ST.up && q < 0.75;
   const hipped = ST.form === 0 && ST.extra !== 3, roofM = pick(Object.values(s.roof), r);
   box(g, 1.3, 1, 1.1, wm, 0, 0.5, 0, 0.9); box(g, 1.34, 0.12, 1.14, s.stone2, 0, 0.06, 0, 0.6);
@@ -331,6 +332,7 @@ export const TRADES = [
   { key: 'grocer', names: ['Grocer', 'Provisions', 'General Store', 'Cheese'], awn: ['#3f6e8c', '#f1e8d6'], front: '#3f5a6e' },
   { key: 'barber', names: ['Barber', 'Barbershop', 'Bath House'], awn: ['#c8323c', '#f6efe6'], front: '#8a2a2e' },
 ];
+export const tradeFor = (sd, cu) => (cu && cu.trade != null ? TRADES[cu.trade % TRADES.length] : tradeOf(sd));
 export const tradeOf = (sd) => { const r = rng((sd | 0) * 31 + 7); r(); return TRADES[(r() * TRADES.length) | 0]; };
 const AWN = ['#c8323c', '#2d6b4a', '#23324d', '#8a2a4a', '#c9a04a', '#3f6e8c', '#6b1f26'];
 // facade details particular to each trade
@@ -350,7 +352,7 @@ function shopTrade(g, tr, r) {
   if (tr.key === 'grocer') for (let i = 0; i < 5; i++) { const x = -0.66 + i * 0.13; box(g, 0.11, 0.06, 0.08, M('#8a5a36'), x, 0.28, 0.64); for (let k = 0; k < 3; k++) sph(g, 0.022, M(pick(['#c8323c', '#7cb342', '#ff9a45'], r)), x + (k - 1) * 0.03, 0.33, 0.64, 4); }
 }
 B.shop = (g, r) => {
-  const s = S(), tr = tradeOf(SEED), wm = pick([s.brick, s.stone, s.stucco], r), up = ST.up, ac = M(tr.awn[0]), smoke = [], fr = M(tr.front, null, 1, 0.5);
+  const s = S(), tr = ST.trade != null ? TRADES[ST.trade % TRADES.length] : tradeOf(SEED), wm0 = pick([s.brick, s.stone, s.stucco], r), wm = ST.wall != null ? [s.brick, s.stone, s.stucco][ST.wall % 3] : wm0, up = ST.up, ac = M(tr.awn[0]), smoke = [], fr = M(tr.front, null, 1, 0.5);
   box(g, 1.7, 1.25, 1.3, wm, 0, 0.625, 0, 0.9); box(g, 1.8, 0.1, 1.4, M('#3a2a20'), 0, 1.27, 0); box(g, 1.84, 0.12, 1.44, s.SNOW, 0, 1.36, 0);
   // a painted shopfront: pilasters, fascia and stall riser in the trade's colour
   [-0.82, 0.82].forEach((x) => box(g, 0.08, 1.0, 0.05, fr, x, 0.5, 0.665)); box(g, 1.72, 0.3, 0.05, fr, 0, 1.06, 0.66); box(g, 1.0, 0.2, 0.05, fr, -0.3, 0.1, 0.665);
@@ -739,10 +741,12 @@ function restyle(root, type, smoke) {
   // height variety comes from storeys, roof forms and pitches, never from stretching the building
 }
 // build a piece: returns root node with metadata (smoke points, animated parts)
-export function buildPiece(type, sd) {
+export function buildPiece(type, sd, cu) {
   const r = rng(sd), root = new TransformNode(type, K.scene); root.metadata = {};
-  R = rng(Math.floor(r() * 1e9)); ST = styleOf(type, sd); SEED = sd;
+  R = rng(Math.floor(r() * 1e9)); const used = new Set(); ST = new Proxy({ ...styleOf(type, sd), ...(cu || {}) }, { get: (t, k) => (used.add(k), t[k]) }); SEED = sd;
   const smoke = B[type](root, r) || [];
+  // which style choices this kind of building actually reads, so Restyle only offers those
+  root.metadata.used = VARIED[type] ? [...used] : null;
   // street pieces sized against the townsfolk; people standing in them keep their own size
   const k = PSCALE[type]; if (k) { root.getChildren().forEach((c) => { c.position.scaleInPlace(k); if (c.name !== 'person') c.scaling.scaleInPlace(k); }); smoke.forEach((p) => p.scaleInPlace(k)); if (root.metadata.sparks) root.metadata.sparks.forEach((p) => p.scaleInPlace(k)); }
   backSide(root, type, r);
